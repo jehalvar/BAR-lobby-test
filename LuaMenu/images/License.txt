@@ -1,0 +1,25 @@
+All of the following textures in folder (/LuaMenu/images/) were made for Beyond All Reason by IceXuick
+all rights reserved (CC BY NC ND)
+
+away.png
+battel.png
+connection.png
+download.png
+downloadnotready.png
+downloadready.png
+ingame.png
+link.png
+lock.png
+minimapNotFound.png
+offline.png
+online.png
+playing.png
+ready.png
+runningBattle.png
+solo.png
+spectating.png
+startboxsplit*.png (all)
+unknown_sync.png
+unready.png
+
+The file external-website.png is "External Link Icon" by Raj Dev, sourced from FreeIcons (https://freeicons.io/icon/business-and-online-icons/external-link-icon-icon), and is licensed under Creative Commons Attribution 3.0 (https://creativecommons.org/licenses/by/3.0/). Modified from the original.
