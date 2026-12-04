@@ -1,214 +1,338 @@
 -- SPDX-License-Identifier: GPL-2.0-or-later
 function widget:GetInfo()
-	return {name = "Multi-server browser", desc = "Browse independent BAR lobby servers together",
-		author = "BAR-lobby-test contributors", license = "GPL-2.0-or-later", layer = 0, enabled = true}
+    return {name = 'Multi-server browser', desc = 'Browse independent BAR lobby servers together',
+        author = 'BAR-lobby-test contributors', license = 'GPL-2.0-or-later', layer = 0, enabled = true}
 end
 
-local PATH = LUA_DIRNAME .. "widgets/chobby/multiserver/"
-local Model = VFS.Include(PATH .. "model.lua", nil, VFS.RAW_FIRST)
-local Manager = VFS.Include(PATH .. "session_manager.lua", nil, VFS.RAW_FIRST)
-local manager, window, serverPanel, roomPanel, details, statusLabel, countLabel
-local savedProfiles, filter, selected, query, waitingOnly = {}, nil, nil, "", false
-local dirty, refresh = true, 0
-local lastTimer = Spring.GetTimer()
-local forms = {}
+local PATH = LUA_DIRNAME .. 'widgets/chobby/multiserver/'
+local Model = VFS.Include(PATH .. 'model.lua', nil, VFS.RAW_FIRST)
+local Manager = VFS.Include(PATH .. 'session_manager.lua', nil, VFS.RAW_FIRST)
+local Preview = VFS.Include(PATH .. 'preview.lua', nil, VFS.RAW_FIRST)
+local manager, window, form, serverPanel, roomPanel, details, statusLabel, countLabel, connectionPanel
+local savedProfiles, savedSnapshot, filter, selected, query, waitingOnly = {}, false, nil, nil, '', false
+local preview, previewRecords, search, previewButton, addButton = false, nil, nil, nil, nil
+local lastServers, lastRooms, lastDetails, lastConnection
+local dirty, refresh, lastTimer = true, 0, Spring.GetTimer()
+local MUTED, ACCENT = {0.64, 0.73, 0.79, 1}, {0.45, 0.85, 0.95, 1}
+local open, render, profileForm
 
-local function clean(text)
-	-- Server strings must not inject Chili/Spring color escapes or line breaks.
-	return tostring(text or ""):gsub("\255...", ""):gsub("[%c]", " "):sub(1, 200)
+local function clean(value, limit)
+    return tostring(value or ''):gsub('\255...', ''):gsub('[%c]', ' '):sub(1, limit or 200)
 end
-
+local function font(size, color)
+    return WG.Chobby.Configuration:GetFont(size or 1, color and (color == MUTED and 'browser_muted' or 'browser_accent'), color and {color = color})
+end
+local function label(parent, text, x, y, width, height, color, size)
+    return WG.Chili.TextBox:New{parent = parent, text = text, x = x, y = y, width = width,
+        height = height or 24, autoHeight = false, objectOverrideFont = font(size, color),
+        HitTest = function() return false end}
+end
+local function button(parent, caption, x, y, width, callback, options)
+    options = options or {}
+    options.parent, options.caption, options.x, options.y, options.width = parent, caption, x, y, width
+    options.height = options.height or 36
+    options.objectOverrideFont, options.OnClick = font(1), {callback}
+    return WG.Chili.Button:New(options)
+end
 local function initialize()
-	if manager then return true end
-	if not (WG.Chobby and WG.Chobby.Configuration and WG.LibLobby and WG.LibLobby.CreateDiscoverySession) then return false end
-	manager = Manager.New(Model, {
-		createSession = WG.LibLobby.CreateDiscoverySession,
-		changed = function() dirty = true end,
-		inGame = function() return Spring.GetGameName() ~= "" end,
-		activate = function(profile, credentials) WG.LoginWindowHandler.LoginToServer(profile, credentials) end,
-		join = function(battleID)
-			local battle = WG.LibLobby.lobby:GetBattle(battleID)
-			if battle and not WG.Chobby.Configuration:IsValidEngineVersion(battle.engineVersion) then
-				manager:Changed("That room uses another engine. Enable Chobby's different-engine support before joining.")
-				return
-			end
-			if window then window:Dispose(); window = nil end
-			WG.Chobby.interfaceRoot.TryToJoinBattle(battleID)
-		end,
-	})
-	for _, profile in ipairs(VFS.Include(LUA_DIRNAME .. "configs/multiserver_defaults.lua", nil, VFS.RAW_FIRST)) do manager:AddProfile(profile) end
-	for _, profile in ipairs(savedProfiles) do manager:AddProfile(profile) end
-	local config = WG.Chobby.Configuration
-	manager:AddProfile({name = "Launcher server", host = config:GetServerAddress(), port = config:GetServerPort()})
-	manager:AttachPrimary(WG.LibLobby.lobby)
-	return true
+    if manager then return true end
+    if not (WG.Chobby and WG.Chobby.Configuration and WG.LibLobby and WG.LibLobby.CreateDiscoverySession) then return false end
+    manager = Manager.New(Model, {
+        createSession = WG.LibLobby.CreateDiscoverySession,
+        changed = function() dirty = true end,
+        inGame = function() return Spring.GetGameName() ~= '' end,
+        activate = function(profile, credentials) WG.LoginWindowHandler.LoginToServer(profile, credentials) end,
+        join = function(battleID)
+            local battle = WG.LibLobby.lobby:GetBattle(battleID)
+            if battle and not WG.Chobby.Configuration:IsValidEngineVersion(battle.engineVersion) then
+                return nil, "This room needs another engine. Enable different-engine support in Chobby's settings."
+            end
+            if window then window:Dispose() end
+            WG.Chobby.interfaceRoot.TryToJoinBattle(battleID)
+            return true
+        end,
+    })
+    if not savedSnapshot then
+        for _, p in ipairs(VFS.Include(LUA_DIRNAME .. 'configs/multiserver_defaults.lua', nil, VFS.RAW_FIRST)) do manager:AddProfile(p) end
+    end
+    for _, p in ipairs(savedProfiles) do manager:AddProfile(p) end
+    if not savedSnapshot then
+        local config = WG.Chobby.Configuration
+        manager:AddProfile({name = 'Launcher server', host = config:GetServerAddress(), port = config:GetServerPort()})
+    end
+    manager:AttachPrimary(WG.LibLobby.lobby)
+    return true
 end
-
-local function label(parent, text, x, y, width, height)
-	return WG.Chili.TextBox:New{parent = parent, text = text, x = x, y = y, width = width,
-		height = height or 24, objectOverrideFont = WG.Chobby.Configuration:GetFont(1)}
+local function closeForm()
+    if form then form:Dispose() end
 end
-
-local function button(parent, caption, x, y, width, callback)
-	return WG.Chili.Button:New{parent = parent, caption = caption, x = x, y = y, width = width, height = 34,
-		objectOverrideFont = WG.Chobby.Configuration:GetFont(1), OnClick = {callback}}
-end
-
 local function popup(title, height)
-	local form = WG.Chili.Window:New{parent = WG.Chobby.lobbyInterfaceHolder, x = "25%", y = "15%", width = "50%",
-		height = height, caption = title, classname = "main_window", draggable = true, resizable = false}
-	forms[#forms + 1] = form
-	return form
+    closeForm()
+    local sw = Spring.GetWindowGeometry()
+    local panel = WG.Chili.Window:New{parent = WG.Chobby.lobbyInterfaceHolder, width = math.min(540, sw - 40),
+        height = height, caption = title, classname = 'main_window', draggable = false, resizable = false}
+    form = panel
+    panel.OnDispose = {function() if form == panel then form = nil end end}
+    WG.Chobby.PriorityPopup(panel, closeForm)
+    return panel
 end
-
 local function field(parent, caption, y, text, secret)
-	label(parent, caption, 16, y, "90%")
-	return WG.Chili.EditBox:New{parent = parent, x = 16, right = 16, y = y + 24, height = 34, text = text or "",
-		passwordInput = secret or false, objectOverrideFont = WG.Chobby.Configuration:GetFont(1)}
+    label(parent, caption, 18, y, '90%', 22, MUTED)
+    return WG.Chili.EditBox:New{parent = parent, x = 18, right = 18, y = y + 24, height = 36,
+        text = text or '', passwordInput = secret or false, objectOverrideFont = font(1)}
 end
-
+local function tabFields(fields)
+    for i, input in ipairs(fields) do
+        input.OnKeyPress = {function(_, key, mods)
+            if key ~= Spring.GetKeyCode('tab') then return end
+            local nextIndex = ((i - 1 + (mods and mods.shift and -1 or 1)) % #fields) + 1
+            WG.Chili.Screen0:FocusControl(fields[nextIndex])
+            return true
+        end}
+    end
+    WG.Chili.Screen0:FocusControl(fields[1])
+end
+local function connectionInfo()
+    local panel = popup('Connections and your data', 390)
+    label(panel, 'Each server has its own account.', 18, 38, '90%', 30, ACCENT, 2)
+    label(panel, 'Connecting sends your username, password hash, client version and hardware-derived identifiers to the selected server. Its operator can see your IP address.\n\nConnections use legacy TCP without TLS. Use a separate password for each community. Background passwords stay in memory for this session.\n\nOfficial-server approval is unconfirmed. Separate downloads may still contact BAR services; analytics and roster reporting are disabled in this fork.', 18, 85, '90%', 235)
+    button(panel, 'Got it', 18, 315, '90%', closeForm)
+end
 local function connectForm(id)
-	local r = manager.records[id]
-	local form = popup("Connect: " .. clean(r.profile.name), 380)
-	label(form, clean(id) .. "\nLegacy TCP connection (not TLS). Use this server's own account.", 16, 32, "90%", 54)
-	local username = field(form, "Username", 100)
-	local password = field(form, "Password (kept in memory for this session)", 170, "", true)
-	local errorText = label(form, "", 16, 240, "90%", 45)
-	button(form, "Connect", 16, 300, 140, function()
-		local ok, err = manager:Connect(id, username.text, password.text)
-		if ok then password:SetText(""); form:Dispose() else errorText:SetText(err) end
-	end)
-	button(form, "Cancel", 170, 300, 120, function() password:SetText(""); form:Dispose() end)
+    if preview then return end
+    local r = manager.records[id]
+    if not r then return end
+    local panel = popup('Connect to ' .. clean(r.profile.name, 45), 450)
+    label(panel, clean(id), 18, 35, '90%', 27, ACCENT)
+    label(panel, "Use this server's own account. Login identifies this client as BAR-lobby-test. TCP is not encrypted.", 18, 68, '90%', 60, MUTED)
+    local username = field(panel, 'Username', 140)
+    local password = field(panel, 'Password - session only', 215, '', true)
+    tabFields({username, password})
+    panel.OnDispose[#panel.OnDispose + 1] = function() password:SetText('') end
+    local errorText = label(panel, '', 18, 292, '90%', 60)
+    button(panel, 'Connect', 18, 370, '45%', function()
+        local ok, err = manager:Connect(id, username.text, password.text)
+        if ok then closeForm() else errorText:SetText(clean(err)) end
+    end, {classname = 'action_button'})
+    button(panel, 'Cancel', '52%', 370, '44%', closeForm)
 end
-
-local function addServerForm()
-	local form = popup("Add lobby server", 420)
-	local name = field(form, "Display name", 32)
-	local host = field(form, "Hostname or IPv4 address (not a website URL)", 105)
-	local port = field(form, "Legacy TCP port", 178, "8200")
-	local errorText = label(form, "TLS-only servers are not supported by this Chobby transport.", 16, 255, "90%", 50)
-	button(form, "Add server", 16, 335, 140, function()
-		local id, err = manager:AddProfile({name = name.text, host = host.text, port = port.text})
-		if id then form:Dispose() else errorText:SetText(err) end
-	end)
-	button(form, "Cancel", 170, 335, 120, function() form:Dispose() end)
+profileForm = function(id)
+    if preview then return end
+    local existing = id and manager.records[id]
+    local p = existing and existing.profile or {}
+    local panel = popup(id and 'Edit server' or 'Add a server', 480)
+    local name = field(panel, 'Display name', 36, p.name)
+    local host = field(panel, 'Hostname or IPv4 address', 111, p.host)
+    local port = field(panel, 'Lobby port', 186, tostring(p.port or 8200))
+    tabFields({name, host, port})
+    local custom = WG.Chili.Checkbox:New{parent = panel, x = 18, y = 266, width = '90%', height = 30,
+        caption = 'Browse only (requires custom game downloads)', checked = p.customContent or false, objectOverrideFont = font(1)}
+    if p.customContent then custom:SetEnabled(false) end
+    local errorText = label(panel, 'Enter a lobby address, not a website URL. TLS-only servers are unsupported.', 18, 307, '90%', 65, MUTED)
+    button(panel, 'Save server', 18, 398, '45%', function()
+        local input = {name = name.text, host = host.text, port = port.text, customContent = custom.checked}
+        local newID, err
+        if id then newID, err = manager:UpdateProfile(id, input) else
+            local parsed; parsed, err = Model.Profile(input)
+            if parsed and manager.records[parsed.id] then err = 'This address is already in your server list.'
+            elseif parsed then newID, err = manager:AddProfile(input) end
+        end
+        if newID then filter, selected = newID, nil; closeForm(); dirty = true else errorText:SetText(clean(err)) end
+    end, {classname = 'action_button'})
+    button(panel, 'Cancel', '52%', 398, '44%', closeForm)
 end
-
-local function chooseRoom(row)
-	selected = row.key
-	dirty = true
+local function removeProfile(id)
+    local r = manager.records[id]
+    if not r then return end
+    WG.Chobby.ConfirmationPopup(function()
+        local ok, err = manager:RemoveProfile(id)
+        if ok then filter, selected = nil, nil else manager:Changed(err) end
+    end, 'Remove ' .. clean(r.profile.name) .. ' from your server list?\n\nThis only removes the saved address. It does not delete your server account.', nil, 480, 260)
 end
-
+local function setFilter(id)
+    filter, selected, dirty = id, nil, true
+end
+local function setPreview(value)
+    preview, selected, filter, dirty = value, nil, nil, true
+    previewRecords = value and Preview(manager:Profiles()) or nil
+    lastServers, lastRooms, lastDetails, lastConnection = nil, nil, nil, nil
+end
 local function joinRoom(row)
-	local function join()
-		local ok, err = manager:Join(row.serverID, row.battleID)
-		if not ok then manager:Changed(err) end
-	end
-	if row.serverID ~= manager.activeID then
-		WG.Chobby.ConfirmationPopup(join,
-			"Switch active lobby to " .. clean(row.serverName) .. "?\n" .. clean(row.serverID)
-			.. "\n\nYour account for that server will be used. The previous server stays available for browsing.",
-			nil, 480, 300)
-	else join() end
+    if preview then return end
+    local expected = {}
+    for _, key in ipairs({'founder', 'ip', 'port', 'engineVersion', 'gameName'}) do expected[key] = row.battle[key] end
+    local function join()
+        local record = manager.records[row.serverID]
+        local current = record and record.ready and record.lobby:GetBattle(row.battleID)
+        if not Model.SameBattle(expected, current) then
+            manager:Changed('That room closed or changed. Select a room again.')
+            return
+        end
+        local ok, err = manager:Join(row.serverID, row.battleID)
+        if not ok then manager:Changed(err) end
+    end
+    if row.serverID ~= manager.activeID then
+        WG.Chobby.ConfirmationPopup(join, 'Switch active lobby to ' .. clean(row.serverName) .. '?\n' .. clean(row.serverID)
+            .. '\n\nThis uses your account for that server. Leave your current room or game before switching.', nil, 480, 300)
+    else join() end
 end
-
-local function render()
-	if not window then return end
-	serverPanel:ClearChildren()
-	button(serverPanel, (not filter and "> " or "") .. "All servers", 0, 0, "95%", function() filter = nil; dirty = true end)
-	local y = 44
-	for _, profile in ipairs(manager:Profiles()) do
-		local id = profile.id
-		local r = manager.records[id]
-		button(serverPanel, (filter == id and "> " or "") .. clean(profile.name), 0, y, "95%", function() filter = id; dirty = true end)
-		label(serverPanel, clean(r.status), 5, y + 38, "90%", 38)
-		if r.lobby == manager.primary then
-			label(serverPanel, "Active account: " .. clean(manager.primary:GetMyUserName()), 5, y + 78, "90%", 32)
-		elseif r.lobby then
-			button(serverPanel, "Disconnect", 0, y + 78, "95%", function()
-				local ok, err = manager:Disconnect(id); if not ok then manager:Changed(err) end
-			end)
-		else button(serverPanel, "Connect account", 0, y + 78, "95%", function() connectForm(id) end) end
-		y = y + 126
-	end
-	button(serverPanel, "+ Add server", 0, y, "95%", addServerForm)
-	roomPanel:ClearChildren()
-	local rows = Model.Rows(manager.records, filter, query, waitingOnly)
-	countLabel:SetText(#rows .. " rooms across connected servers")
-	local picked
-	for index, row in ipairs(rows) do
-		if row.key == selected then picked = row end
-		local b = row.battle
-		local caption = clean(row.serverName) .. " | " .. clean(b.title) .. "\n"
-			.. row.players .. "/" .. row.maxPlayers .. " players | " .. clean(b.mapName)
-			.. " | " .. (b.isRunning and "In progress" or "Waiting") .. (b.locked and " | Locked" or "")
-		WG.Chili.Button:New{parent = roomPanel, x = 0, y = (index - 1) * 70, right = 12, height = 64,
-			caption = caption, classname = row.key == selected and "action_button" or "option_button",
-			objectOverrideFont = WG.Chobby.Configuration:GetFont(1),
-			OnClick = {function() chooseRoom(row) end}}
-	end
-	if #rows == 0 then label(roomPanel, "No matching rooms. Connect a server or change your filters.", 8, 8, "90%", 60) end
-	details:ClearChildren()
-	if not picked then picked = rows[1]; selected = picked and picked.key end
-	if picked then
-		local row = picked
-		label(details, clean(row.serverName) .. " - " .. clean(row.serverID) .. "\n" .. clean(row.battle.title)
-			.. "\n" .. clean(row.battle.mapName) .. " | " .. clean(row.battle.gameName), 8, 8, "70%", 80)
-		local join = button(details, row.battle.isRunning and "Join / spectate" or "Join room", "75%", 18, "23%", function() joinRoom(row) end)
-		join:SetEnabled(not row.battle.locked and not manager.pending)
-	end
-	statusLabel:SetText(clean(manager.message))
+local function restoreScroll(panel, pos)
+    panel:UpdateLayout()
+    panel:SetScrollPos(nil, pos, false, true)
 end
-
-local function open()
-	if not initialize() then return end
-	if window then window:BringToFront(); return end
-	local Chili = WG.Chili
-	window = Chili.Window:New{parent = WG.Chobby.lobbyInterfaceHolder, x = "3%", y = "4%", right = "3%", bottom = "4%",
-		caption = "BAR community browser - development build", classname = "main_window", resizable = false, draggable = false,
-		OnDispose = {function() window = nil end}}
-	local close = Chili.Button:New{parent = window, right = 12, y = 8, width = 80, height = 32, caption = "Close",
-		OnClick = {function() window:Dispose(); window = nil end}}
-	countLabel = label(window, "", 16, 42, "70%")
-	Chili.EditBox:New{parent = window, x = 250, y = 75, right = 170, height = 34, text = query, hint = "Search rooms, maps or servers",
-		OnTextModified = {function(obj) query = obj.text; dirty = true end}}
-	Chili.Checkbox:New{parent = window, right = 12, y = 75, width = 145, height = 34,
-		caption = "Waiting only", checked = waitingOnly, OnChange = {function(_, value) waitingOnly = value; dirty = true end}}
-	serverPanel = Chili.ScrollPanel:New{parent = window, x = 14, y = 75, width = 220, bottom = 65, horizontalScrollbar = false}
-	roomPanel = Chili.ScrollPanel:New{parent = window, x = 250, y = 120, right = 12, bottom = 175, horizontalScrollbar = false}
-	details = Chili.Control:New{parent = window, x = 250, right = 12, bottom = 65, height = 100}
-	statusLabel = Chili.TextBox:New{parent = window, text = "", x = 16, right = 16, bottom = 10, height = 42,
-		objectOverrideFont = WG.Chobby.Configuration:GetFont(1)}
-	render()
+render = function()
+    if not window then return end
+    local records = preview and previewRecords or manager.records
+    local rows = Model.Rows(records, filter, query, waitingOnly)
+    local allRows = Model.Rows(records)
+    local counts, connected = {}, 0
+    for _, r in pairs(records) do if r.ready then connected = connected + 1 end end
+    for _, row in ipairs(allRows) do counts[row.serverID] = (counts[row.serverID] or 0) + 1 end
+    countLabel:SetText(preview and 'SAMPLE PREVIEW  /  No new connections or playable rooms' or (#allRows .. ' rooms  /  ' .. connected .. ' connected servers'))
+    previewButton:SetCaption(preview and 'Exit preview' or 'Preview')
+    addButton:SetEnabled(not preview and not manager.pending)
+    local serverParts = {tostring(filter), tostring(preview), tostring(manager.pending)}
+    for _, p in ipairs(manager:Profiles()) do
+        local r = records[p.id]
+        serverParts[#serverParts + 1] = p.id .. clean(p.name) .. clean(r.status) .. tostring(counts[p.id]) .. tostring(r.lobby == manager.primary)
+    end
+    local serverSignature = table.concat(serverParts, '\0')
+    if serverSignature ~= lastServers then
+        lastServers = serverSignature
+        local pos = serverPanel.scrollPosY or 0
+        serverPanel:ClearChildren()
+        button(serverPanel, 'All servers  /  ' .. #allRows .. ' rooms', 0, 0, '96%', function() setFilter(nil) end,
+            {height = 42, classname = not filter and 'action_button' or 'option_button'})
+        for i, p in ipairs(manager:Profiles()) do
+            local id, r = p.id, records[p.id]
+            local card = button(serverPanel, '', 0, 52 + (i - 1) * 90, '96%', function() setFilter(id) end,
+                {height = 82, classname = filter == id and 'action_button' or 'option_button', tooltip = clean(id) .. '\n' .. clean(r.status)})
+            label(card, clean(p.name, 26), 10, 7, '90%', 24)
+            local busy = r.lobby and (r.lobby ~= manager.primary or manager:PrimaryBusy(id))
+            local state = preview and 'Sample' or (r.ready and (r.lobby == manager.primary and 'Active' or 'Browsing') or (busy and 'Connecting' or 'Disconnected'))
+            label(card, state .. (r.ready and ('  /  ' .. (counts[id] or 0) .. ' rooms') or ''), 10, 36, '90%', 20, r.ready and ACCENT or MUTED)
+            if p.customContent then label(card, 'Browse only', 10, 58, '90%', 18, MUTED) end
+        end
+        restoreScroll(serverPanel, pos)
+    end
+    local r = filter and records[filter]
+    local connSignature = tostring(filter) .. tostring(preview) .. tostring(manager.pending) .. manager.primary:GetConnectionStatus()
+        .. (r and (r.profile.name .. r.status .. tostring(r.lobby)) or '')
+    if connSignature ~= lastConnection then
+        lastConnection = connSignature
+        connectionPanel:ClearChildren()
+        label(connectionPanel, r and clean(r.profile.name, 42) or 'All servers', 0, 0, '60%', 29, nil, 2)
+        label(connectionPanel, r and clean(r.profile.id) or 'Select a server on the left to connect its account.', 0, 34, '65%', 24, MUTED)
+        if r and not preview then
+            local isPrimary = manager:PrimaryBusy(filter)
+            local auxiliary = r.lobby and r.lobby ~= manager.primary
+            local action = button(connectionPanel, isPrimary and 'Active account' or (auxiliary and 'Disconnect' or 'Connect'), '72%', 0, '27%', function()
+                if auxiliary then local ok, err = manager:Disconnect(filter); if not ok then manager:Changed(err) end else connectForm(filter) end
+            end, {classname = 'action_button'})
+            action:SetEnabled(not isPrimary and not manager.pending)
+            if not isPrimary and not auxiliary and not manager.pending then
+                button(connectionPanel, 'Edit', '72%', 40, '13%', function() profileForm(filter) end, {height = 28})
+                button(connectionPanel, 'Remove', '86%', 40, '13%', function() removeProfile(filter) end, {height = 28})
+            end
+        end
+    end
+    local roomParts = {tostring(preview), tostring(filter), query, tostring(waitingOnly), tostring(selected)}
+    local picked
+    for _, row in ipairs(rows) do
+        if row.key == selected then picked = row end
+        roomParts[#roomParts + 1] = row.key .. clean(row.battle.title) .. clean(row.battle.mapName) .. row.players .. '/' .. row.maxPlayers
+            .. tostring(row.battle.isRunning) .. tostring(row.battle.locked) .. tostring(row.battle.passworded)
+    end
+    local roomSignature = table.concat(roomParts, '\0')
+    if roomSignature ~= lastRooms then
+        lastRooms = roomSignature
+        local pos = roomPanel.scrollPosY or 0
+        roomPanel:ClearChildren()
+        for i, row in ipairs(rows) do
+            local b = row.battle
+            local card = button(roomPanel, '', 0, (i - 1) * 77, '98%', function() selected, dirty = row.key, true end,
+                {height = 70, classname = selected == row.key and 'action_button' or 'option_button', tooltip = clean(b.title) .. '\n' .. clean(row.serverID)})
+            label(card, clean(b.title, 64), 12, 8, '73%', 24)
+            label(card, row.players .. ' / ' .. row.maxPlayers, '79%', 8, '19%', 24, ACCENT)
+            label(card, clean(row.serverName, 25) .. '  /  ' .. clean(b.mapName, 35), 12, 39, '73%', 23, MUTED)
+            local state = b.locked and 'Locked' or (b.isRunning and 'In game' or (b.passworded and 'Password' or 'Waiting'))
+            label(card, state, '79%', 39, '19%', 23, MUTED)
+        end
+        if #rows == 0 then
+            local heading = connected == 0 and 'Your next game starts here' or 'No rooms match this view'
+            label(roomPanel, heading, 24, 30, '90%', 34, ACCENT, 2)
+            label(roomPanel, connected == 0 and 'Select a server, then connect with its own account.\nConnect more than one to browse their rooms together.'
+                or 'Try another server, clear your search or turn off Waiting only.\nAn empty server may simply have no rooms right now.', 24, 80, '90%', 80, MUTED)
+        end
+        restoreScroll(roomPanel, pos)
+    end
+    local detailSignature = roomSignature .. tostring(manager.pending) .. tostring(picked and picked.battle.gameName)
+    if detailSignature ~= lastDetails then
+        lastDetails = detailSignature
+        details:ClearChildren()
+        if picked then
+            local b, p = picked.battle, records[picked.serverID].profile
+            label(details, clean(b.title, 62), 12, 7, '70%', 25, nil, 2)
+            label(details, clean(picked.serverName) .. '  /  ' .. clean(picked.serverID), 12, 40, '70%', 24, ACCENT)
+            label(details, clean(b.mapName, 35) .. '  /  ' .. clean(b.gameName, 42), 12, 70, '70%', 24, MUTED)
+            local reason = preview and 'Sample room' or (p.customContent and 'Browse only' or (b.locked and 'Room locked' or (manager.pending and 'Switching...' or nil)))
+            local join = button(details, reason or (b.isRunning and 'Join / spectate' or 'Join room'), '75%', 20, '23%', function() joinRoom(picked) end, {height = 44, classname = 'action_button'})
+            join:SetEnabled(not reason)
+            label(details, p.customContent and 'Custom launcher required' or (preview and 'No server connection' or (b.passworded and 'Password required' or '')), '74%', 75, '25%', 42, MUTED)
+        else
+            label(details, 'Select a room to see its details', 16, 20, '90%', 30, nil, 2)
+            label(details, 'The server name stays attached to every room.', 16, 60, '90%', 24, MUTED)
+        end
+    end
+    statusLabel:SetText(preview and 'Preview uses local sample data. Existing connections, if any, are unchanged.' or clean(manager.message, 240))
 end
-
-function widget:Initialize()
-	WG.MultiServerBrowser = {Open = open}
+open = function()
+    if not initialize() then return end
+    if window then window:BringToFront(); return end
+    local Chili = WG.Chili
+    lastServers, lastRooms, lastDetails, lastConnection = nil, nil, nil, nil
+    window = Chili.Window:New{parent = WG.Chobby.lobbyInterfaceHolder, x = '2%', y = '3%', right = '2%', bottom = '3%',
+        caption = '', classname = 'main_window', resizable = false, draggable = false,
+        OnDispose = {function() closeForm(); window = nil end}}
+    label(window, 'Find a game', 18, 14, '50%', 34, nil, 3)
+    countLabel = label(window, '', 18, 53, '70%', 25, MUTED)
+    button(window, 'Close', '89%', 14, '9%', function() window:Dispose() end)
+    button(window, 'Connection info', '65%', 14, '14%', connectionInfo)
+    previewButton = button(window, 'Preview', '80%', 14, '8%', function() setPreview(not preview) end)
+    local left = '23%'
+    serverPanel = Chili.ScrollPanel:New{parent = window, x = 16, y = 95, width = '20%', bottom = 115, horizontalScrollbar = false}
+    addButton = button(window, '+ Add server', 16, nil, '20%', function() profileForm() end, {bottom = 65})
+    connectionPanel = Chili.Control:New{parent = window, x = left, y = 95, right = 16, height = 73}
+    search = Chili.EditBox:New{parent = window, x = left, y = 177, right = '24%', height = 36, text = query,
+        hint = 'Search room, map or server', objectOverrideFont = font(1), OnTextModified = {function(obj) query, dirty = obj.text, true end}}
+    button(window, 'Clear', '77%', 177, '6%', function() query = ''; search:SetText(''); dirty = true end)
+    Chili.Checkbox:New{parent = window, x = '84%', y = 177, right = 10, height = 36, caption = 'Waiting only',
+        checked = waitingOnly, objectOverrideFont = font(1), OnChange = {function(_, value) waitingOnly, dirty = value, true end}}
+    roomPanel = Chili.ScrollPanel:New{parent = window, x = left, y = 225, right = 16, bottom = 205, horizontalScrollbar = false}
+    details = Chili.Panel:New{parent = window, x = left, right = 16, bottom = 65, height = 128, padding = {6, 6, 6, 6}}
+    statusLabel = Chili.TextBox:New{parent = window, text = '', x = 18, right = 18, bottom = 10, height = 42, autoHeight = false, objectOverrideFont = font(1, MUTED)}
+    render()
 end
-
+function widget:Initialize() WG.MultiServerBrowser = {Open = open} end
 function widget:Update()
-	-- LuaMenu's Update call-in does not supply the LuaUI delta-time argument.
-	local timer = Spring.GetTimer()
-	local dt = Spring.DiffTimers(timer, lastTimer)
-	lastTimer = timer
-	if not initialize() then return end
-	manager:Update(dt)
-	refresh = refresh + dt
-	if window and (dirty or refresh > 1) then dirty, refresh = false, 0; render() end
+    local timer = Spring.GetTimer()
+    local dt = Spring.DiffTimers(timer, lastTimer)
+    lastTimer = timer
+    if not initialize() then return end
+    manager:Update(dt)
+    refresh = refresh + dt
+    if window and (dirty or refresh > 1) then dirty, refresh = false, 0; render() end
 end
-
 function widget:GetConfigData()
-	-- Only validated public endpoints are persisted. No usernames or passwords.
-	return {profiles = manager and manager:Profiles() or savedProfiles}
+    return {version = 2, profiles = manager and manager:Profiles() or savedProfiles}
 end
-
 function widget:SetConfigData(data)
-	savedProfiles = type(data) == "table" and type(data.profiles) == "table" and data.profiles or {}
+    savedProfiles = type(data) == 'table' and type(data.profiles) == 'table' and data.profiles or {}
+    savedSnapshot = type(data) == 'table' and data.version == 2
 end
-
 function widget:Shutdown()
-	if manager then manager:Shutdown() end
-	if window then window:Dispose() end
-	for _, form in ipairs(forms) do if not form.disposed then form:Dispose() end end
-	WG.MultiServerBrowser = nil
+    if manager then manager:Shutdown() end
+    closeForm()
+    if window then window:Dispose() end
+    WG.MultiServerBrowser = nil
 end

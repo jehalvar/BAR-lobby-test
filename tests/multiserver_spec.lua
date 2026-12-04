@@ -85,7 +85,7 @@ local background = manager.records[community].lobby
 populate(background, "CommunityUser", "Community game")
 check(background.client.sent:find("CommunityUser", 1, true), "Community login uses its own username")
 check(not background.client.sent:find("official-secret", 1, true), "Official credentials never sent to community")
-check(background.client.sent:find("BAR-lobby-test/0.1", 1, true), "Identify custom client honestly")
+check(background.client.sent:find("BAR-lobby-test/0.2", 1, true), "Identify custom client honestly")
 local rows = Model.Rows(manager.records)
 check(#rows == 2, "Same-numbered rooms survive aggregation")
 check(#Model.Rows(manager.records, community, "community") == 1, "Server and text filters work together")
@@ -162,6 +162,105 @@ local exported = manager:Profiles()
 for _, p in ipairs(exported) do check(not p.password and not p.user, "Persist only public profile fields") end
 manager:Shutdown()
 check(next(manager.credentials) == nil and #manager.tasks == 0, "Shutdown clears pending actions and credentials")
+
+-- Independent lifecycle regressions: exercise actual parser event order,
+-- including manual account changes and Update calls after the app is suspended.
+local function fixture()
+	local f = {joins = 0, activations = 0, primary = Interface()}
+	f.primary.Update = function() end
+	f.primary:AddListener("OnConnect", function() f.primary:Login(unpack(f.primary.loginData)) end)
+	f.manager = Manager.New(Model, {
+		createSession = function()
+			local s = restrict(Interface()); s.Update = function() end; return s
+		end,
+		inGame = function() return false end,
+		activate = function(profile, credentials)
+			f.activations = f.activations + 1
+			f.primary:Connect(profile.host, profile.port, credentials.user, credentials.password)
+		end,
+		join = function()
+			if f.rejectJoin then return nil, "Engine unavailable" end
+			f.joins = f.joins + 1; return true
+		end,
+	})
+	f.first = assert(f.manager:AddProfile({name = "First", host = "first.example", port = 8200}))
+	f.second = assert(f.manager:AddProfile({name = "Second", host = "second.example", port = 8200}))
+	f.manager:AttachPrimary(f.primary)
+	function f:loginBoth()
+		self.primary:Connect("first.example", 8200, "FirstUser", "first-secret")
+		populate(self.primary, "FirstUser", "First room")
+		assert(self.manager:Connect(self.second, "SecondUser", "second-secret"))
+		populate(self.manager.records[self.second].lobby, "SecondUser", "Second room")
+	end
+	return f
+end
+
+local f = fixture()
+f.primary:Connect("first.example", 8200, "FirstUser", "first-secret")
+check(not f.manager:Connect(f.first, "AnotherUser", "secret"), "No discovery login while primary authentication is connecting")
+populate(f.primary, "FirstUser", "First room")
+f.primary:Disconnect()
+f.primary:Connect("second.example", 8200, "SecondUser", "second-secret")
+populate(f.primary, "SecondUser", "Second room")
+check(f.manager.records[f.first].lobby == nil, "Manual endpoint switch detaches the old primary record")
+check(#Model.Rows(f.manager.records, f.first) == 0, "Old endpoint cannot display the new primary's rooms")
+check(not f.manager:RemoveProfile(f.second), "Connected active endpoint cannot be removed")
+check(not f.manager:UpdateProfile(f.second, {host = "third.example", port = 8200}), "Connected active endpoint cannot be edited")
+f.manager:Shutdown()
+
+f = fixture(); f:loginBoth()
+assert(f.manager:Join(f.second, 7))
+f.manager:Update(121)
+check(f.activations == 0 and not f.manager.pending, "Expired handoff cannot activate after a long suspended frame")
+check(not f.manager.records[f.first].lobby and not f.manager.records[f.second].lobby, "Expired handoff does not reconnect either endpoint")
+check(f.manager.message:find("timed out", 1, true), "Expired handoff explains its timeout")
+f.manager:Shutdown()
+
+f = fixture(); f:loginBoth()
+local closedSession = f.manager.records[f.second].lobby
+assert(f.manager:Join(f.second, 7))
+check(next(closedSession.listeners) == nil, "Closed discovery session releases callbacks capturing account credentials")
+f.manager:Update(3)
+populate(f.primary, "SecondUser", "Second room")
+check(f.manager.pending ~= nil, "Handoff stays reserved until the deferred join has completed")
+f.primary:Disconnect()
+f.manager:Update(1)
+check(f.joins == 0, "Disconnect cancels a queued post-login join")
+check(not f.manager.records[f.first].lobby, "Cancelled handoff cannot revive the previous login in a delayed task")
+f.manager:Shutdown()
+
+f = fixture(); f:loginBoth(); f.rejectJoin = true
+local ok, err = f.manager:Join(f.first, 7)
+check(not ok and err == "Engine unavailable", "Active room join propagates UI validation errors")
+assert(f.manager:Join(f.second, 7)); f.manager:Update(3)
+populate(f.primary, "SecondUser", "Second room"); f.manager:Update(0)
+check(f.manager.message == "Engine unavailable" and f.joins == 0, "Handoff join rejection is not overwritten by a success message")
+f.manager:Shutdown()
+
+f = fixture()
+assert(f.manager:Connect(f.second, "SecondUser", "secret"))
+local queued = f.manager.records[f.second].lobby
+receive(queued, "QUEUED"); f.manager:Update(5)
+assert(f.manager:Disconnect(f.second))
+assert(f.manager:Connect(f.second, "SecondUser", "secret"))
+local retried = f.manager.records[f.second].lobby
+f.manager:Update(31)
+check(not (retried.client.sent or ""):find("login_queue_heartbeat", 1, true), "A fresh non-queued login does not inherit old queue heartbeats")
+f.manager:Shutdown()
+
+f = fixture()
+local custom = assert(f.manager:AddProfile({name = "Custom", host = "custom.example", port = 8200, customContent = true}))
+f.manager.credentials[custom] = {user = "OldUser", password = "old-secret"}
+local newID = assert(f.manager:UpdateProfile(custom, {name = "Renamed", host = "new.example", port = 8200, customContent = false}))
+check(not f.manager.records[custom] and f.manager.records[newID].profile.name == "Renamed", "Profile edits update endpoint identity and display name")
+check(not f.manager.credentials[custom] and not f.manager.credentials[newID], "Editing a profile discards cached account credentials")
+check(f.manager.records[newID].profile.customContent, "Profile edit preserves custom-content restrictions")
+check(not f.manager:UpdateProfile(newID, {host = "first.example", port = 8200}), "Profile edits cannot replace another endpoint")
+assert(f.manager:Connect(f.second, "SecondUser", "secret"))
+check(not f.manager:RemoveProfile(f.second), "Connected discovery profile must be disconnected before removal")
+assert(f.manager:Disconnect(f.second))
+check(f.manager:RemoveProfile(f.second) and not f.manager.records[f.second], "Disconnected profile can be removed")
+f.manager:Shutdown()
 
 -- Exercise real Configuration methods without constructing the renderer/fonts.
 local configFile = assert(io.open("LuaMenu/widgets/chobby/components/configuration.lua", "r"))

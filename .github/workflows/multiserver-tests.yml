@@ -10,4 +10,12 @@ jobs:
       - name: Install Lua 5.1
         run: sudo apt-get update && sudo apt-get install -y lua5.1
       - name: Run protocol and session checks
-        run: lua5.1 tests/multiserver_spec.lua
+        run: |
+          for suite in tests/*_spec.lua; do lua5.1 "$suite" || exit 1; done
+  launcher:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check isolated launcher rejection paths
+        shell: pwsh
+        run: ./tests/launch_validation.ps1

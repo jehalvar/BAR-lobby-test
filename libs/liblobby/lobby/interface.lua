@@ -53,7 +53,7 @@ function Interface:Login(user, password, cpu, localIP, lobbyVersion)
 	password = self:TextEraseNewline(password)
 
 	-- overwrite lobbyVersion by local function, since it´s not provided by caller right now or given as "Chobby"
-	lobbyVersion = "BAR-lobby-test/0.1 " .. GetLobbyName()
+	lobbyVersion = "BAR-lobby-test/0.2 " .. GetLobbyName()
 
 	self:super("Login", user, password, cpu, localIP, lobbyVersion)
 	if localIP == nil then

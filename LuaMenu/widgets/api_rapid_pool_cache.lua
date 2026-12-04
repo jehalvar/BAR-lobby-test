@@ -151,7 +151,10 @@ function widget:Update()
 end
 
 function widget:Shutdown()
-	Spring.Echo(string.format("Rapid Pool Cache: Done with %d files (%d KB, %.2f MB/s) in %.2fs", loaded, totalKB, 0.001*totalKB/totaltime,  totaltime))
+	-- An empty pool can finish in its first Update before elapsed time is
+	-- accumulated. Shutdown may also run before Update during a widget reload.
+	local averageSpeed = totaltime > 0 and 0.001 * totalKB / totaltime or 0
+	Spring.Echo(string.format("Rapid Pool Cache: Done with %d files (%d KB, %.2f MB/s) in %.2fs", loaded, totalKB, averageSpeed, totaltime))
 	if lobby then
 		lobby:RemoveListener("OnBattleAboutToStart", OnBattleAboutToStart)
 	end

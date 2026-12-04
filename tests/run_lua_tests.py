@@ -15,6 +15,7 @@ paths += [ROOT / path for path in (
     "LuaMenu/widgets/chobby/components/battle/battle_list_window.lua",
     "LuaMenu/widgets/gui_login_window.lua",
     "LuaMenu/widgets/api_analytics.lua",
+    "LuaMenu/widgets/api_rapid_pool_cache.lua",
     "LuaMenu/widgets/chobby/components/chat_windows.lua",
     "LuaMenu/widgets/chobby/components/interface_root.lua",
     "libs/liblobby/luamenu/widgets/api_lobby.lua",
@@ -24,4 +25,5 @@ compile_lua = lua.eval("function(source, name) assert(loadstring(source, name)) 
 for path in paths:
     compile_lua(path.read_text(encoding="utf-8"), str(path.relative_to(ROOT)))
 print(f"PASS: Lua 5.1 syntax for {len(paths)} production files", flush=True)
-lua.execute((ROOT / "tests/multiserver_spec.lua").read_text(encoding="utf-8"))
+for suite in sorted((ROOT / "tests").glob("*_spec.lua")):
+    LuaRuntime(unpack_returned_tuples=True).execute(suite.read_text(encoding="utf-8"))

@@ -4,17 +4,19 @@ Checked on 4 December 2026.
 
 ## Automated
 
-`python tests/run_lua_tests.py` passes Lua 5.1 syntax checks for 14 production files and 47 assertions using Chobby's actual protocol parser, configuration methods and menu widget initialization. Sockets are simulated; no real accounts are used.
+`python tests/run_lua_tests.py` passes Lua 5.1 syntax checks for 16 production files, 68 protocol/session assertions, 28 browser UI assertions and 18 account/chat/cache assertions. The UI suite runs the production widget against mock Chili controls; it checks behavior and control lifetime, not pixel layout. Sockets are simulated; no real accounts are used. `tests/launch_validation.ps1` adds 5 Windows launcher rejection checks. Total: 119 assertions.
 
 Coverage includes endpoint validation, duplicate room IDs, query/server/waiting filters, account isolation, discovery restrictions, handoff delays, a room ID reused by a different host, old-primary reconnection, rejection/redirect/agreement handling, login queue heartbeats, timeouts, custom-content join restrictions, persisted settings, shutdown cleanup, and a menu Update call without a delta-time argument.
 
-GitHub Actions runs the same Lua assertion suite. The Python runner additionally compiles modified Lua production files.
+GitHub Actions runs all three Lua suites plus a Windows launcher-validation job. The Python runner additionally compiles modified Lua production files.
 
 ## Native Windows smoke test
 
 Launched the source checkout using Recoil 2026.09.03 and an isolated runtime. Observed the Multiplayer entry button, combined browser empty state, server presets, scrollable server list and Add server form at 1280 × 800. No live server login or match was attempted. The initial native launch exposed a missing Update delta-time argument; that defect is fixed and covered by the suite.
 
-The upstream Rapid Pool Cache widget logs a divide-by-zero warning on an empty rapid cache. This is outside the multi-server code and remains unresolved in this initial fork.
+The 0.2 audit fixes the Rapid Pool Cache divide-by-zero warning and covers empty-cache shutdown with regression checks.
+
+For the revised 0.2 interface, the widget loaded in the isolated native runtime without its own startup error, but desktop testing was interrupted with Escape before a completed visual verification. The new room cards, forms and sample-preview layout still require a human visual check. No live server login was performed.
 
 ## Manual checks still required
 

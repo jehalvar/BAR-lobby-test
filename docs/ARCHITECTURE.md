@@ -6,7 +6,7 @@ Chobby's widgets hold references to the singleton `WG.LibLobby.lobby`. Swapping 
 
 `session_manager.lua` owns a record and in-memory credentials for each endpoint. The active singleton supplies one server's listing. Other records use independent `Interface` instances, with command filtering in `browser_session.lua`. These auxiliary instances handle login, queue heartbeats and room/user discovery, but cannot process game launch, forced join or private-chat commands. They do not inherit global Chobby event listeners.
 
-The native Chili widget renders the combined records, with a refresh at most once per second unless a local selection or connection state changes. It adds a button to the existing Multiplayer screen. Profiles are persisted through the widget configuration; background usernames and passwords are not.
+The native Chili widget checks the combined records once per second unless a local selection or connection state changes. View signatures prevent rebuilding unchanged panels, and rebuilt lists retain their scroll position. It adds a button to the existing Multiplayer screen. Profiles are persisted as a versioned snapshot so edited or removed presets do not return on restart; background usernames and passwords are not. Preview constructs local sample records and disables account mutation and joining without opening sockets.
 
 ## Handoff sequence
 
@@ -30,4 +30,4 @@ Credentials are keyed by endpoint, never server display name. Managed redirects 
 
 ## Follow-up work
 
-Complete the manual matrix in TESTING.md, confirm official-server policy, add a reviewed per-server content/download configuration, implement profile edit/remove controls, and package a distinctly branded launcher with its own update channel. No production installer or upstream deployment is configured by this initial change.
+Complete the manual matrix in TESTING.md, confirm official-server policy, add a reviewed per-server content/download configuration, and package a distinctly branded launcher with its own update channel. Profile edit/remove controls are available for disconnected servers. No production installer or upstream deployment is configured by this change.

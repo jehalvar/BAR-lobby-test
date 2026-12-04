@@ -699,10 +699,10 @@ function Configuration:GetConfigData()
 		password = rememberedPassword,
 		autoLogin = account.autoLogin,
 		uploadLogPrompt = self.uploadLogPrompt,
-		firstLoginEver = self.firstLoginEver,
+		firstLoginEver = account.firstLoginEver,
 		wantAuthenticateWithSteam = account.wantAuthenticateWithSteam,
 		useSteamBrowser = self.useSteamBrowser,
-		steamLinkComplete = self.steamLinkComplete,
+		steamLinkComplete = account.steamLinkComplete,
 		alreadySeenFactionPopup4 = self.alreadySeenFactionPopup4,
 		firstBattleStarted = self.firstBattleStarted,
 		seenWelcomeItems = self.seenWelcomeItems,
@@ -747,7 +747,7 @@ function Configuration:GetConfigData()
 		drawAtFullSpeed = self.drawAtFullSpeed,
 		fixFlicker = self.fixFlicker,
 		lastFactionChoice = self.lastFactionChoice,
-		lastStartedBattleID = self.lastStartedBattleID,
+		lastStartedBattleID = account.lastStartedBattleID,
 		lastGameSpectatorState = self.lastGameSpectatorState,
 		lobbyIdleSleep = self.lobbyIdleSleep,
 		rememberQueuesOnStart = self.rememberQueuesOnStart,
@@ -780,7 +780,7 @@ function Configuration:GetConfigData()
 		showOldAiVersions = self.showOldAiVersions,
 		showAiOptions = self.showAiOptions,
 		chatFontSize = self.chatFontSize,
-		myAccountID = self.myAccountID,
+		myAccountID = account.myAccountID,
 		lastAddedAiName = self.lastAddedAiName,
 		lastBarbAiProfile = self.lastBarbAiProfile,
 		window_WindowPosX = self.window_WindowPosX,
@@ -861,12 +861,14 @@ end
 function Configuration:UseMultiServerSession(profile, credentials)
 	if not self.multiServerOriginal then
 		self.multiServerOriginal = {}
-		for _, key in ipairs({"serverAddress", "serverPort", "userName", "password", "rememberPassword", "autoLogin", "wantAuthenticateWithSteam", "channels"}) do
+		for _, key in ipairs({"serverAddress", "serverPort", "userName", "password", "rememberPassword", "autoLogin",
+			"wantAuthenticateWithSteam", "channels", "myAccountID", "steamLinkComplete", "firstLoginEver", "lastStartedBattleID"}) do
 			self.multiServerOriginal[key] = self[key]
 		end
 	end
 	self.multiServerSession = profile
 	self.channels = {main = true}
+	self.myAccountID, self.steamLinkComplete = false, false
 	self.rejoinBattleID, self.lastStartedBattleID = nil, nil
 	self.serverAddress, self.serverPort = profile.host, profile.port
 	self.userName, self.password = credentials.user, credentials.password

@@ -205,7 +205,9 @@ function ChatWindows:init()
 					self:SetTabBadge(name, "")
 					self:SetTabActivation(name, false)
 					WG.Delay(function()
-						screen0:FocusControl(console.ebInputText)
+						if console.ebInputText and not console.ebInputText.disposed then
+							screen0:FocusControl(console.ebInputText)
+						end
 					end, 0.01)
 				end
 			end
@@ -702,7 +704,7 @@ function ChatWindows:CreateDebugConsole()
 			end
 		end
 	)
-	self.tabbars["Debug"] = self.debugConsole
+	self.tabbars.debug = self.debugConsole
 end
 
 function ChatWindows:UpdateChannels(channelsArray)
@@ -778,6 +780,20 @@ function ChatWindows:UpdateJoinPosition()
 	self.tabBarFudgeHolder:SetPos(nil, nil, #self.tabPanel.tabBar.children * 90 + 5)
 end
 
+function ChatWindows:GetLogChannelName(chanName)
+	-- Console uses channelName as its on-disk log key. Keep histories separate
+	-- for both server and account; names can otherwise collide across servers.
+	-- Encode the digest as hex so no server/user text becomes a filesystem path.
+	local config = WG.Chobby.Configuration
+	local parts = {tostring(lobby.host or config:GetServerAddress()),
+		tostring(lobby.port or config:GetServerPort()), tostring(lobby:GetMyUserName() or config.userName or ""),
+		tostring(chanName)}
+	local function hex(c) return string.format("%02x", c:byte()) end
+	for i, part in ipairs(parts) do parts[i] = part:gsub(".", hex) end
+	local digest = VFS.CalculateHash(table.concat(parts, ":"), 0)
+	return "server_" .. digest:gsub(".", hex)
+end
+
 function ChatWindows:GetChannelConsole(chanName)
 	if string.find(chanName, "debriefing") then
 		return false
@@ -795,7 +811,7 @@ function ChatWindows:GetChannelConsole(chanName)
 		local function Resize(obj)
 			self:UpdateOldChatLinePosition(obj)
 		end
-		channelConsole = Console(chanName, MessageListener, nil, Resize, false)
+		channelConsole = Console(self:GetLogChannelName(chanName), MessageListener, nil, Resize, false)
 		self.channelConsoles[chanName] = channelConsole
 
 		Configuration.channels[chanName] = true
@@ -913,7 +929,7 @@ function ChatWindows:GetPrivateChatConsole(userName, switchTo)
 		end
 		
 		local monospaced = userName ~= "Coordinator" and lobby.users[userName] and lobby.users[userName].isBot
-		privateChatConsole = Console(chanName, MessageListener, nil, Resize, false, monospaced)
+		privateChatConsole = Console(self:GetLogChannelName(chanName), MessageListener, nil, Resize, false, monospaced)
 		self.privateChatConsoles[chanName] = privateChatConsole
 
 		local caption = "@" .. userName
@@ -1069,12 +1085,28 @@ end
 
 function ChatWindows:ResetForServer()
 	-- Same-named users/channels on different servers are not the same identity.
-	for name in pairs(self.privateChatConsoles) do self.tabPanel:RemoveTab(name, true) end
-	for name in pairs(self.channelConsoles) do self.tabPanel:RemoveTab(name, true) end
+	local function remove(name)
+		local frame = self.tabPanel:GetTab(name)
+		-- DetachableTabPanel only detaches a frame. Dispose it too, including
+		-- the old account's message history and unsent input. Do not select
+		-- another old tab (which would schedule a focus callback) mid-reset.
+		self.tabPanel:RemoveTab(name, false)
+		if frame then frame:Dispose() end
+	end
+	for name in pairs(self.privateChatConsoles) do remove(name) end
+	for name in pairs(self.channelConsoles) do remove(name) end
+	if self.joinWindow then self.joinWindow:Dispose(); self.joinWindow = nil end
 	self.privateChatConsoles, self.channelConsoles, self.userListPanels, self.tabbars = {}, {}, {}, {}
-	self.tabbars.Debug = self.debugConsole
+	self.tabbars.debug = self.debugConsole
 	self.switchToTabOnJoin = false
-	self.currentTab, self.storedCurrentTab, self.totalNewMessages = false, false, 0
+	self.currentTab, self.storedCurrentTab, self.totalNewMessages, self.activeUnreadMessages = false, false, 0, 0
+	interfaceRoot.GetRightPanelHandler().SetActivity("chat", 0)
 	self:ClearHistory()
+	if self.debugConsole then
+		self.debugConsole.unreadMessages = 0
+		self.debugConsole.sentMessages, self.debugConsole.sentMessageIndex = {""}, 1
+		if self.debugConsole.ebInputText then self.debugConsole.ebInputText:SetText("") end
+	end
 	self:UpdateJoinPosition()
+	if self.tabPanel:GetTab("debug") then self.tabPanel.tabBar:Select("debug") end
 end

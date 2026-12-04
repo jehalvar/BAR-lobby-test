@@ -33,6 +33,70 @@ function Manager:After(seconds, fn)
 	self.tasks[#self.tasks + 1] = {at = self.time + seconds, fn = fn}
 end
 
+function Manager:PrimaryEndpointID()
+	local p = self.primary and self.model.Profile({host = self.primary.host, port = self.primary.port})
+	return p and p.id
+end
+
+function Manager:PrimaryBusy(id)
+	if self:PrimaryEndpointID() ~= id then return false end
+	local status = self.primary:GetConnectionStatus()
+	return status == "connected" or status == "connecting" or status == "disconnected"
+end
+
+local function editable(self, id)
+	if self.pending then return nil, "Wait for the current server switch" end
+	local r = self.records[id]
+	if not r then return nil, "Unknown server" end
+	if self:PrimaryBusy(id) then return nil, "Disconnect the active account before changing this server" end
+	if r.lobby and r.lobby ~= self.primary then return nil, "Disconnect this server before changing it" end
+	return r
+end
+
+function Manager:RemoveProfile(id)
+	local r, err = editable(self, id)
+	if not r then return nil, err end
+	self.records[id], self.credentials[id] = nil, nil
+	if self.activeID == id then self.activeID = nil end
+	self:Changed("Server removed")
+	return true
+end
+
+function Manager:UpdateProfile(id, input)
+	local r, err = editable(self, id)
+	if not r then return nil, err end
+	local p
+	p, err = self.model.Profile(input)
+	if not p then return nil, err end
+	if p.id ~= id and self.records[p.id] then return nil, "That server endpoint is already listed" end
+	-- Editing a label/address cannot silently enable an unsupported content source.
+	p.customContent = p.customContent or r.profile.customContent
+	self.records[id], self.credentials[id], self.credentials[p.id] = nil, nil, nil
+	if self.activeID == id then self.activeID = nil end
+	r.profile, r.lobby, r.ready, r.status = p, nil, false, "Disconnected"
+	self.records[p.id] = r
+	self:Changed("Server updated")
+	return p.id
+end
+
+function Manager:CancelHandoff(message)
+	local handoff = self.handoff
+	if handoff then
+		for _, id in ipairs({handoff.id, handoff.oldID}) do
+			local r = self.records[id]
+			if r and not r.lobby then r.ready, r.status = false, "Disconnected" end
+		end
+	end
+	self.pending, self.handoff = nil, nil
+	if message then self:Changed(message) end
+end
+
+function Manager:JoinActive(battleID)
+	local ok, err = self.hooks.join(battleID)
+	if ok == false or err then return nil, err or "Unable to join that room" end
+	return true
+end
+
 function Manager:AttachPrimary(primary)
 	self.primary = primary
 	local function listen(event, callback)
@@ -50,6 +114,13 @@ function Manager:AttachPrimary(primary)
 			r = id and self.records[id]
 		end
 		if r then
+			-- A manual login may choose another endpoint outside this manager.
+			for _, previous in pairs(self.records) do
+				if previous ~= r and previous.lobby == primary then
+					previous.lobby, previous.ready, previous.status = nil, false, "Disconnected"
+				end
+			end
+			if self.handoff and self.handoff.id ~= r.profile.id then self:CancelHandoff() end
 			-- A normal Chobby login can supersede an auxiliary connection.
 			if r.lobby and r.lobby ~= primary then self:StopAuxiliary(r) end
 			r.lobby, r.status, r.ready = primary, "Loading rooms", false
@@ -66,13 +137,13 @@ function Manager:AttachPrimary(primary)
 		if r then r.ready, r.status = true, "Connected (active)" end
 		local pending = self.pending
 		if pending and r and pending.id == r.profile.id then
-			self.pending = nil
 			self:After(0, function()
-				if self.activeID ~= pending.id or not r.ready then return end
+				if self.pending ~= pending or self.activeID ~= pending.id or not r.ready then return end
+				self.pending = nil
 				local battle = primary:GetBattle(pending.battleID)
 				if self.model.SameBattle(pending.battle, battle) then
-					self.hooks.join(pending.battleID)
-					self:Changed("Joining on " .. r.profile.name)
+					local ok, err = self:JoinActive(pending.battleID)
+					self:Changed(ok and ("Joining on " .. r.profile.name) or err)
 				else self:Changed("That room closed or changed during the switch. Select a room again.") end
 			end)
 		end
@@ -81,10 +152,14 @@ function Manager:AttachPrimary(primary)
 	listen("OnDisconnected", function()
 		local r = record()
 		if r then r.ready, r.status = false, "Disconnected" end
-		if self.pending and not self.switching then self.pending = nil end
+		if not self.switching then self:CancelHandoff() end
 		self:Changed()
 	end)
-	listen("OnDenied", function() self.pending = nil; self:Changed("Active-server login was refused. Use its login window to resolve this.") end)
+	listen("OnDenied", function()
+		local r = record()
+		if r then self.credentials[r.profile.id] = nil; r.ready = false end
+		self:CancelHandoff("Active-server login was refused. Use its login window to resolve this.")
+	end)
 	-- Bind an already logged-in session when the widget is loaded late.
 	if primary:GetConnectionStatus() == "connected" then
 		local id = self:AddProfile({host = primary.host, port = primary.port, name = primary.host})
@@ -105,14 +180,15 @@ function Manager:StopAuxiliary(r)
 	-- Invalidate callbacks before closing: Disconnect itself emits events.
 	r.lobby, r.ready = nil, false
 	session:Disconnect()
-	session.loginData, session._oldData = nil, nil
+	session.loginData, session._oldData, session.listeners, session._listenerCache = nil, nil, {}, nil
 end
 
 function Manager:Connect(id, user, password)
+	if self.closed then return nil, "The server browser has closed" end
 	local r = self.records[id]
 	if not r then return nil, "Unknown server" end
 	if self.pending then return nil, "Wait for the current server switch" end
-	if r.lobby == self.primary and self.primary:GetConnectionStatus() == "connected" then
+	if self:PrimaryBusy(id) then
 		return nil, "This is the active server. Use Chobby's normal account controls."
 	end
 	if type(user) ~= "string" or #user == 0 or user:find("[%s%c]") or #user > 64 then
@@ -124,7 +200,7 @@ function Manager:Connect(id, user, password)
 	self:StopAuxiliary(r)
 	local session = self.hooks.createSession()
 	r.lobby, r.ready, r.status = session, false, "Connecting"
-	r.started, r.retryAt = self.time, self.time + 5
+	r.started, r.retryAt, r.heartbeat = self.time, self.time + 5, nil
 	local function current() return not self.closed and r.lobby == session end
 	local function stop(message)
 		if not current() then return end
@@ -171,6 +247,7 @@ function Manager:Disconnect(id)
 end
 
 function Manager:Join(id, battleID)
+	if self.closed then return nil, "The server browser has closed" end
 	local r = self.records[id]
 	if self.pending then return nil, "A server switch is already in progress" end
 	if not r or not r.ready then return nil, "Reconnect that server first" end
@@ -178,14 +255,17 @@ function Manager:Join(id, battleID)
 	if not battle then return nil, "That room has closed" end
 	if battle.locked then return nil, "That room is locked" end
 	if r.profile.customContent then return nil, "This server needs its content-aware launcher. Browsing is supported; joining is not yet integrated." end
-	if r.lobby == self.primary then self.hooks.join(battleID); return true end
+	if r.lobby == self.primary then return self:JoinActive(battleID) end
 	if self.hooks.inGame() then return nil, "Finish or leave your current game before switching servers" end
 	if self.primary:GetMyBattleID() then return nil, "Leave your current room before switching servers" end
 	if not self.credentials[id] then return nil, "Sign in to this server again" end
 	local oldID, old = self.activeID, self.records[self.activeID]
 	local oldCredentials = oldID and self.credentials[oldID]
-	local pending = {id = id, battleID = battleID, battle = battle, deadline = self.time + 120}
-	self.pending, self.switching = pending, true
+	self:CancelHandoff()
+	local snapshot = {}
+	for _, key in ipairs({"founder", "ip", "port", "engineVersion", "gameName"}) do snapshot[key] = battle[key] end
+	local pending = {id = id, oldID = oldID, battleID = battleID, battle = snapshot, deadline = self.time + 120}
+	self.pending, self.handoff, self.switching = pending, pending, true
 	self:StopAuxiliary(r)
 	self.primary:Disconnect()
 	-- The stock reconnect loop retains the previous endpoint in _oldData.
@@ -198,11 +278,13 @@ function Manager:Join(id, battleID)
 	-- Chobby's existing login flow also waits three seconds after a disconnect.
 	self:After(3, function()
 		if self.pending ~= pending then return end
+		pending.activated = true
 		r.lobby, self.activeID = self.primary, id
 		self.hooks.activate(r.profile, self.credentials[id])
 	end)
 	self:After(4, function()
-		if old and oldID ~= self.activeID and oldCredentials and not old.lobby then
+		if self.handoff == pending and pending.activated and old and self.records[oldID] == old
+			and oldID ~= self.activeID and oldCredentials and not old.lobby then
 			-- Restore the old server only after the handoff; avoid two logins to one endpoint.
 			local activePending = self.pending
 			self.pending = nil
@@ -216,6 +298,10 @@ end
 function Manager:Update(dt)
 	if self.closed then return end
 	self.time = self.time + dt
+	-- Expire before running scheduled actions (a suspended app may jump ahead).
+	if self.pending and self.time >= self.pending.deadline then
+		self:CancelHandoff("Server switch timed out. Check the login window, then select a room again.")
+	end
 	local tasks = self.tasks
 	self.tasks = {}
 	for _, task in ipairs(tasks) do
@@ -234,17 +320,13 @@ function Manager:Update(dt)
 			end
 		end
 	end
-	if self.pending and self.time >= self.pending.deadline then
-		self.pending = nil
-		self:Changed("Server switch timed out. Check the login window, then select a room again.")
-	end
 end
 
 function Manager:Shutdown()
 	self.closed = true
 	for _, r in pairs(self.records) do self:StopAuxiliary(r) end
 	for _, item in ipairs(self.primaryListeners) do self.primary:RemoveListener(item[1], item[2]) end
-	self.credentials, self.tasks, self.pending = {}, {}, nil
+	self.credentials, self.tasks, self.pending, self.handoff = {}, {}, nil, nil
 end
 
 return Manager

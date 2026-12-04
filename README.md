@@ -4,11 +4,13 @@ Experimental Chobby client with a combined browser for independent BAR lobby ser
 
 ## What works in this first version
 
+The 0.2 development update improves the browser layout and audits server switching. It adds server editing/removal, a clearly labelled **Preview** with local sample rooms, stable list refreshes, connection-data information, and fixes for account/chat isolation. See the [audit findings and validation](docs/AUDIT.md).
+
 - **Browse all servers** opens a native Chobby window with server filters, room/map search, waiting-only filtering and room details.
 - Connect separate accounts to several configured servers and view their rooms together. Each room retains its server identity, even when two servers use the same room ID.
 - Joining a room on another server switches Chobby's active gameplay connection, checks that the room still exists, then uses the existing join/download flow. Leave your current room or game before switching.
 - The previous server reconnects as a background browsing session. Background sessions cannot join rooms, launch games or execute private-message commands.
-- Add custom hostname/IPv4 + port profiles. Background credentials stay in memory and are discarded on disconnect or exit; public endpoint profiles are saved.
+- Add, edit and remove hostname/IPv4 + port profiles while disconnected. Removed presets stay removed after restarting. Background credentials stay in memory and are discarded on disconnect or exit; public endpoint profiles are saved.
 
 The first version has automated protocol/session checks and a native Windows UI smoke test. **Live multi-server login, switching and playing a match have not yet been verified.** It is a development build, not a packaged launcher or production release.
 
@@ -23,7 +25,7 @@ The community endpoints were checked against [beyondallreason.bar's directory](h
 | BARcn | `38.76.194.60:8200` | Browse and active-session handoff; content compatibility unverified |
 | Modded BAR | `moddedbar.duckdns.org:8200` | Browse only; its separate content sources are not integrated |
 
-Presets are a checked-in snapshot, not an automatically refreshed global directory. There is no universal discovery protocol for every BAR server. The launcher-selected server is also included. No extra server connects until you choose **Connect account**. Accounts, moderation, ratings and friends remain server-specific.
+Presets are a checked-in snapshot, not an automatically refreshed global directory. There is no universal discovery protocol for every BAR server. The launcher-selected server is included on initial setup. No extra server connects until you select a server and choose **Connect**. Accounts, moderation, ratings and friends remain server-specific.
 
 ## Run on Windows
 
@@ -38,19 +40,19 @@ From this checkout in PowerShell, replace the example engine path with your inst
 The helper creates an isolated runtime at `$HOME\Documents\BAR-lobby-test-runtime`, links the checkout as a development lobby, and starts it in a window. It does not import your normal account settings. Use `-DataDirectory 'D:\BAR-lobby-test-runtime'` to choose another runtime outside the checkout. Run one instance per runtime directory. The helper is for Windows and needs a local filesystem supporting directory junctions.
 
 1. Open **Multiplayer → Browse all servers**.
-2. Choose **Connect account** for a server and enter the account belonging to that server.
+2. Select a server in the left column and choose **Connect**, then enter the account belonging to that server. To explore the interface without logging in, choose **Preview** instead; sample rooms cannot be joined.
 3. Connect another server to combine its rooms in the list.
 4. Select a room and choose **Join room** or **Join / spectate**. For another server, confirm the active-server switch.
 
 Registration, email verification, agreement acceptance and Steam authentication are not provided by background connections. Complete any required account setup through that server's regular launcher first. The discovery browser currently uses username/password login.
 
-A clean isolated runtime may need to download games, maps and engine versions before a match can start. The helper is a development launcher, not a complete offline game installation. Existing upstream rapid-cache warnings may appear when the isolated runtime has no rapid indexes.
+A clean isolated runtime may need to download games, maps and engine versions before a match can start. The helper is a development launcher, not a complete offline game installation. Some resource downloads require the regular launcher's download service, which this standalone helper does not provide.
 
 ## Connection and account behavior
 
 This version uses Chobby's existing **legacy TCP transport, without TLS**. Password hashes used by the legacy protocol are not a substitute for transport encryption. TLS-only servers are unsupported. Redirects from background sessions or a managed active-session handoff are rejected; add the target endpoint explicitly instead.
 
-Only one connection is the active gameplay session. Chat is cleared on a server handoff so same-named accounts and channels are not mixed. A handoff's account is not written over the original saved account; closing the client returns to the original launcher/account configuration on the next launch. Explicitly enabling account persistence in the original stock login still follows upstream Chobby behavior.
+Only one connection is the active gameplay session. Chat is cleared on a server handoff and stored chat histories are scoped by endpoint and account so same-named accounts and channels are not mixed. Older unscoped chat log files remain on disk but are no longer loaded automatically. A handoff's account, account ID and Steam-link metadata are not written over the original saved account; closing the client returns to the original launcher/account configuration on the next launch. Explicitly enabling account persistence in the original stock login still follows upstream Chobby behavior.
 
 Upstream analytics, lobby-roster reporting and crash-report transmission are disabled in this fork. Existing login metadata and ordinary server/game/download traffic remain. Upstream publishing workflows are guarded so this repository cannot deploy to BAR's release/CDN infrastructure.
 
@@ -58,6 +60,8 @@ Upstream analytics, lobby-roster reporting and crash-report transmission are dis
 
 ```sh
 lua5.1 tests/multiserver_spec.lua
+lua5.1 tests/integration_spec.lua
+lua5.1 tests/browser_ui_spec.lua
 ```
 
 On Windows, the same checks plus syntax validation can run using Python and Lupa:
@@ -65,6 +69,7 @@ On Windows, the same checks plus syntax validation can run using Python and Lupa
 ```powershell
 python -m pip install lupa
 python tests/run_lua_tests.py
+.\tests\launch_validation.ps1
 ```
 
 GitHub Actions runs the Lua suite on pushes and pull requests. See [testing status and manual checks](docs/TESTING.md) and [implementation notes](docs/ARCHITECTURE.md).
@@ -73,6 +78,6 @@ GitHub Actions runs the Lua suite on pushes and pull requests. See [testing stat
 
 Imported from [beyond-all-reason/BYAR-Chobby](https://github.com/beyond-all-reason/BYAR-Chobby) at commit [`227fc8bc6930f7564d6005611c957efc5958e7ef`](https://github.com/beyond-all-reason/BYAR-Chobby/commit/227fc8bc6930f7564d6005611c957efc5958e7ef). This repository starts from a source snapshot rather than preserving upstream Git history. Existing source/asset notices are retained; new multi-server Lua modules use GPL-2.0-or-later. See the [original development README](docs/UPSTREAM_README.md) for upstream-specific instructions. Those release instructions are not a publishing setup for this fork.
 
-The client identifies itself as `BAR-lobby-test/0.1` in its login client identifier. Public documentation reviewed so far does not establish explicit permission for this multi-server design on official servers. This repository does not claim BAR endorsement or approval. Confirm the intended usage with the official operators before a public rollout; this client does not bypass bans, server restrictions or account requirements.
+The client identifies itself as `BAR-lobby-test/0.2` in its login client identifier. Public documentation reviewed so far does not establish explicit permission for this multi-server design on official servers. This repository does not claim BAR endorsement or approval. Confirm the intended usage with the official operators before a public rollout; this client does not bypass bans, server restrictions or account requirements.
 
 The initial multi-server implementation, tests and documentation were generated and checked with OpenAI Codex. Human review and live account testing remain outstanding. The inherited [AI usage policy](AI_POLICY.md) is retained for contributor reference; disclose AI assistance in pull requests.
