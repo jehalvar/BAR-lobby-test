@@ -10,9 +10,13 @@ Coverage includes endpoint validation, duplicate room IDs, query/server/waiting 
 
 GitHub Actions runs all five Lua suites plus a Windows launcher-validation job. The Python runner additionally compiles modified Lua production files.
 
+The packaged EXE adds 15 Windows preparation checks in `tests/packaged_launcher_validation.ps1`: explicit custom-menu selection, no upstream config/log-upload destination, no stock lobby download, rejection of injected upstream file settings, logged-out SolarGang defaults, private package indexes, preserved settings, changed launcher EXE/application archive rejection, protected runtime paths, invalid engine metadata rejection, and changed payload rejection. These use synthetic files without network or account access. Together with the existing suites, 302 assertions pass locally.
+
 Telemetry tests run the production analytics widget, recorder and LOGIN implementation with simulated files/sockets. They cover destination attribution for active and background sessions, suppressed official roster reports, secret omission, crash metadata without bodies, persisted opt-in, Stop, write failures, safe denial context after session cleanup, and continued normal login when diagnostics fails. No telemetry socket or command is permitted in those tests.
 
 ## Native Windows smoke test
+
+The packaged EXE also passed its real `--prepare-only` run, then launched through installed BAR launcher 1.2988.0 with the local download bridge available. The engine log selected the explicit `BAR-lobby-test` archive and the launcher logged that application updates were disabled. The lobby rendered at 3440 × 1440 in borderless fullscreen and showed **Offline**. No account login or multiplayer match was performed. Normal downloader HTTP activity occurred as expected. This verifies startup and configuration boundaries, not complete network isolation or full match compatibility.
 
 Launched the source checkout using Recoil 2026.09.03 and an isolated runtime. Observed the Multiplayer entry button, combined browser empty state, server presets, scrollable server list and Add server form at 1280 × 800. No live server login or match was attempted. The initial native launch exposed a missing Update delta-time argument; that defect is fixed and covered by the suite.
 

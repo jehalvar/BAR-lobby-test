@@ -19,3 +19,6 @@ jobs:
       - name: Check isolated launcher rejection paths
         shell: pwsh
         run: ./tests/launch_validation.ps1
+      - name: Check packaged launcher update boundaries
+        shell: powershell
+        run: ./tests/packaged_launcher_validation.ps1

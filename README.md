@@ -12,7 +12,7 @@ The 0.2 development update improves the browser layout and audits server switchi
 - The previous server reconnects as a background browsing session. Background sessions cannot join rooms, launch games or execute private-message commands.
 - Add, edit and remove hostname/IPv4 + port profiles while disconnected. Removed presets stay removed after restarting. Background credentials stay in memory and are discarded on disconnect or exit; public endpoint profiles are saved.
 
-The first version has automated protocol/session checks and a native Windows UI smoke test. **Live multi-server login, switching and playing a match have not yet been verified.** It is a development build, not a packaged launcher or production release.
+This remains a development build. Automated checks and native startup tests do not establish end-to-end match compatibility. Local diagnostic captures have recorded user-operated server logins and handoffs; a complete multiplayer match still needs testing.
 
 ## Server presets
 
@@ -28,6 +28,28 @@ The community endpoints were checked against [beyondallreason.bar's directory](h
 Presets are a checked-in snapshot, not an automatically refreshed global directory. There is no universal discovery protocol for every BAR server. The launcher-selected server is included on initial setup. No extra server connects until you select a server and choose **Connect**. Accounts, moderation, ratings and friends remain server-specific.
 
 ## Run on Windows
+
+### Packaged EXE
+
+`BAR-lobby-test.exe` embeds this fork and launches it through an existing BAR installation. Double-click it and select your installed `Beyond-All-Reason.exe` on first run. Use the custom EXE as your entry point. The original BAR shortcut still launches its normal client; the custom EXE does not overwrite that executable.
+
+The packaged lobby starts fullscreen with SolarGang selected. Its new account settings have automatic login and Steam authentication disabled; no credentials are imported. Its private settings and logs live in `%LOCALAPPDATA%\BAR-lobby-test-player`. Normal map, engine and game-content downloads remain available through the installed launcher's download service.
+
+**The custom lobby does not auto-update.** It has a unique archive name and is selected explicitly. The launcher configuration never selects or downloads the official Chobby package and cannot be replaced by the upstream configuration feed. Engine metadata is read separately, accepting only the expected engine version and official engine download URL. Launcher self-updating is disabled for this entry point. If the installed launcher EXE or its application archive changes, this build refuses to launch until a reviewed replacement EXE is built. It never falls back to stock Chobby.
+
+To update the custom client, review and merge upstream changes, run the tests, then build and distribute a new EXE. This keeps the telemetry changes under this fork's control without freezing game/map downloads. This is not a permanent update strategy for an unmaintained fork: launcher and lobby security fixes still need review and new releases.
+
+The analytics, roster-report and crash-report blocks apply to this lobby. Ordinary login/download/game traffic, optional community widgets, and other running clients are separate. Launching the original BAR shortcut is outside these protections. This is not a system-wide network blocker.
+
+Build on Windows with Python 3.11+ and the Windows .NET Framework compiler:
+
+```powershell
+python tools/build_windows.py --launcher 'C:\path\to\Beyond-All-Reason.exe' --content-config 'C:\path\to\data\config.json'
+```
+
+Output: `dist/windows/BAR-lobby-test.exe`. It embeds the tracked lobby assets, so it is large (approximately 400 MiB). Build outputs are excluded from Git. The EXE is unsigned and currently tied to the reviewed installed launcher binaries; it is a test release, not a universal BAR installer. Distribute the corresponding source revision alongside a release and retain the upstream asset/source notices. See [packaging details](docs/WINDOWS_PACKAGE.md).
+
+### Source development launcher
 
 Requires an installed BAR/Recoil engine with its `base` directory and LuaSocket support. No Node/npm build is needed for this Lua client.
 

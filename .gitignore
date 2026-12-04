@@ -5,3 +5,4 @@ __pycache__/
 *.pyc
 /diagnostics/
 /local-telemetry.enabled
+/dist/
