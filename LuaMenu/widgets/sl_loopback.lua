@@ -63,6 +63,9 @@ local downloads = {} -- index table
 -- engine not supported yet by launcher, though using resource here for engine downloads with workarounds!
 function WrapperLoopback.DownloadFile(name, type, resource)
 	LOG_SECTION = "downloader"
+	if WG.LocalDiagnostics then
+		pcall(WG.LocalDiagnostics.Download, name, type, resource)
+	end
 
 	if type:lower() == "resource" and not resource then
 

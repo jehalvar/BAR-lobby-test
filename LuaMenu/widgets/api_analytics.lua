@@ -33,6 +33,15 @@ local ANALYTICS_EVENT_ERROR = "analyticsEventError_"
 -- Do not send analytics for dev versions as they will likely be nonsense.
 local UPSTREAM_TELEMETRY_ENABLED = false
 local ACTIVE = UPSTREAM_TELEMETRY_ENABLED
+local Recorder = VFS.Include(LUA_DIRNAME .. "widgets/chobby/multiserver/diagnostics.lua", nil, VFS.RAW_FIRST)
+local recorder
+local CAPTURE_MARKER = "local-telemetry.enabled"
+local captureError
+local captureSnapshot
+local observedSessions = setmetatable({}, {__mode = "k"})
+local sessionContexts = setmetatable({}, {__mode = "k"})
+local analyticsListeners = {}
+local shutdown = false
 
 local lobby = nil
 local Configuration
@@ -78,12 +87,12 @@ local function MachineHash()
 	end
 	local hashstr = hashstr .. "|" .. tostring(VFS.GetFileAbsolutePath("infolog.txt") or "")
 
-	local cpustr = Platform.hwConfig
-	local s,e = string.find(cpustr, ";", nil,true)
-	local rs,re = string.find(cpustr, ",", nil,true)
-	cpuinfo = trim1(string.sub(cpustr, 1, s-1))
-	if rs and re then
-		raminfo = trim1(string.sub(cpustr, s+2, rs -1))
+	local cpustr = Platform.hwConfig or "unknown"
+	local s = string.find(cpustr, ";", 1, true)
+	local rs = s and string.find(cpustr, ",", s + 1, true)
+	cpuinfo = trim1(s and string.sub(cpustr, 1, s-1) or cpustr)
+	if s and rs then
+		raminfo = trim1(string.sub(cpustr, s+1, rs -1))
 	else
 		raminfo = "unknown"
 	end
@@ -105,7 +114,77 @@ local buffer = ""
 local commands = {} -- table with possible commands
 local infologDirectory = "log/"
 
+local function Capturing()
+	return not shutdown and recorder and recorder:Status().enabled
+end
+
+local function Listen(session, event, callback)
+	session:AddListener(event, callback)
+	analyticsListeners[#analyticsListeners + 1] = {session, event, callback}
+end
+
+local function SessionContext(session)
+	local previous = session and sessionContexts[session] or {}
+	return {
+		host = session and session.host or previous.host, port = session and session.port or previous.port,
+		username = session and (session.myUserName or (session.loginData and session.loginData[1])) or previous.username,
+		role = session == lobby and "active" or "background",
+	}
+end
+
+local function RememberSessionSecrets(session)
+	if not recorder or not Capturing() or not session then return end
+	local password = session.loginData and session.loginData[2]
+	recorder:RememberSecret(password)
+	if type(password) == "string" then recorder:RememberSecret(VFS.CalculateHash(password, 0)) end
+	recorder:RememberSecret(session.sessionToken)
+	recorder:RememberSecret(session.scriptPassword)
+end
+
+local function Capture(kind, data)
+	if not Capturing() then return end
+	for session in pairs(observedSessions) do RememberSessionSecrets(session) end
+	return recorder:Record(kind, data)
+end
+
+local function TelemetryDestination()
+	if isConnected and lobby then return {host = lobby.host, port = lobby.port, route = "active_lobby"} end
+	return {host = host, port = port, route = "separate_telemetry_connection"}
+end
+
+local function ObserveSession(session)
+	if observedSessions[session] then return end
+	local callbacks = {}
+	observedSessions[session] = callbacks
+	-- The registry and callbacks must not keep discarded background sessions alive.
+	local reference = setmetatable({session}, {__mode = "v"})
+	for _, event in ipairs({"OnAccepted", "OnDenied", "OnLoginInfoEnd", "OnDisconnected", "OnQueued"}) do
+		local eventName = event
+		local callback = function(_, reason)
+			local current = reference[1]
+			if not current or not Capturing() then return end
+			Capture("login_status", {session = SessionContext(current), event = eventName,
+				status = current:GetConnectionStatus(), reason = reason,
+				visibleUsers = current.userCount, source = "observed_lobby_event"})
+		end
+		callbacks[eventName] = callback
+		session:AddListener(eventName, callback)
+	end
+end
+
 function SendBARAnalytics(cmdName,args,isEvent)
+	if not UPSTREAM_TELEMETRY_ENABLED and not Capturing() then return end
+	-- Preserve structured diagnostic input without invoking object __tostring.
+	local payload = args
+	if isEvent then
+		if type(payload) ~= "table" then payload = {value = args or 0} end
+	elseif type(payload) ~= "table" then payload = tostring(args or "nil") end
+	Capture("suppressed_telemetry", {
+		destination = TelemetryDestination(), session = SessionContext(lobby), transmitted = false,
+		command = isEvent and "c.telemetry.log_client_event" or "c.telemetry.update_client_property",
+		event = string.gsub(cmdName, " ", "_"), machineHash = machineHash,
+		payload = payload,
+	})
 	if not UPSTREAM_TELEMETRY_ENABLED then return end
 	if PRINT_DEBUG then Spring.Log("Chobby", LOG.WARNING, "Analytics Event", cmdName, args, isEvent, client, "C/A",isConnected, ACTIVE) end
 
@@ -175,6 +254,11 @@ end
 
 
 function Analytics.SendCrashReportOneTimeEvent(filename, errortype, errorkey, compressedlog, private, versionData)
+	if not UPSTREAM_TELEMETRY_ENABLED and not Capturing() then return end
+	Capture("suppressed_crash_report", {destination = TelemetryDestination(), session = SessionContext(lobby),
+		transmitted = false, command = "c.telemetry.upload_infolog", machineHash = machineHash,
+		metadata = {filename = filename, errortype = errortype, shorterror = errorkey, private = private, version = versionData},
+		bodyOmitted = true, bodyBytes = type(compressedlog) == "string" and #compressedlog or 0})
 	if not UPSTREAM_TELEMETRY_ENABLED then return end
 	if PRINT_DEBUG then
 		Spring.Log("Chobby", LOG.WARNING, "BAR Analytics.SendCrashReportOneTimeEvent(filename, errortype, errorkey, compressedlog)", filename, errortype, errorkey, private)
@@ -700,15 +784,20 @@ local function LateHWInfo()
 end
 
 local function LobbyInfo()
-	if not UPSTREAM_TELEMETRY_ENABLED then return end
-	if host ~= Configuration.serverAddress then 
-		local t = {address = Configuration.serverAddress, me = Configuration.userName , count = 0}
+	if not UPSTREAM_TELEMETRY_ENABLED and not Capturing() then return end
+	local address = lobby and lobby.host or Configuration:GetServerAddress()
+	if host ~= address then
+		local t = {address = address, me = lobby and lobby.myUserName or Configuration.userName, count = 0}
 		if  lobby and lobby.users then 
 			for username, _ in pairs(lobby.users) do 
 				t.count = t.count + 1
 				t[t.count] = username
 			end
 		end
+		Capture("suppressed_telemetry", {destination = {host = host, port = port, route = "separate_roster_report"},
+			session = SessionContext(lobby), transmitted = false, command = "c.telemetry.log_client_event",
+			event = "lobby:info", machineHash = machineHash, payload = t})
+		if not UPSTREAM_TELEMETRY_ENABLED then return end
 		local message = "c.telemetry.log_client_event lobby:info " .. Spring.Utilities.Base64Encode(Json.encode(t)).." ".. machineHash .. "\n"
 		local client=socket.tcp()
 		local res, err = client:connect(host, port)
@@ -718,6 +807,7 @@ local function LobbyInfo()
 end
 
 local function LoginHWInfo()
+	if not UPSTREAM_TELEMETRY_ENABLED and not Capturing() then return end
 	onetimeEvents['hardware:osinfo'] = nil
 	onetimeEvents['hardware:cpuinfo'] = nil
 	onetimeEvents['hardware:gpuinfo'] = nil
@@ -729,6 +819,7 @@ local function LoginHWInfo()
 end
 
 function DelayedInitialize()
+	if shutdown then return end
 	Configuration = WG.Chobby.Configuration
 	local port = 8200
 	Spring.Log("Analytics", LOG.NOTICE, "Using port: ", port)
@@ -736,13 +827,15 @@ function DelayedInitialize()
 	if ACTIVE then 
 		ACTIVE = SocketConnect(host, port)
 	end
-	if not ACTIVE then return end
+	-- Install event producers for local capture without enabling a telemetry socket.
 
 	local function OnBattleStartSingleplayer()
+		if not UPSTREAM_TELEMETRY_ENABLED and not Capturing() then return end
 		Analytics.SendOnetimeEvent("lobby:singleplayer:game_loading")
 		-- Singleplayer events have their own, better, handling.
 	end
 	local function OnBattleStartMultiplayer(_, battleType)
+		if not UPSTREAM_TELEMETRY_ENABLED and not Capturing() then return end
 		Analytics.SendOnetimeEvent("lobby:multiplayer:game_loading")
 		-- get the name of the server, and the number of human players in it
 		local myBattleID = lobby:GetMyBattleID()
@@ -756,23 +849,38 @@ function DelayedInitialize()
 		Analytics.SendRepeatEvent("game_start:multiplayer:connecting" , {title = myBattle.title, mapName = myBattle.mapName, users = #(myBattle.users or {}), battleID = myBattle.battleID})
 	end
 
-	WG.LibLobby.localLobby:AddListener("OnBattleAboutToStart", OnBattleStartSingleplayer)
-	WG.LibLobby.lobby:AddListener("OnBattleAboutToStart", OnBattleStartMultiplayer)
-	WG.LibLobby.lobby:AddListener("OnLoginInfoEnd", LoginHWInfo)
+	Listen(WG.LibLobby.localLobby, "OnBattleAboutToStart", OnBattleStartSingleplayer)
+	Listen(WG.LibLobby.lobby, "OnBattleAboutToStart", OnBattleStartMultiplayer)
+	Listen(WG.LibLobby.lobby, "OnLoginInfoEnd", LoginHWInfo)
 
-	Analytics.SendOnetimeEvent("lobby:started")
-	if Platform and Platform.glVersionShort and type(Platform.glVersionShort) == "string" then
-		Analytics.SendOnetimeEvent("graphics:openglVersion", Platform.glVersionShort)
-	else
-		Analytics.SendOnetimeEvent("graphics:openglVersion","notFound")
+	captureSnapshot = function()
+		if not UPSTREAM_TELEMETRY_ENABLED and not Capturing() then return end
+		-- Each capture is independent of upstream's persisted one-time-event cache.
+		onetimeEvents = {}
+		Analytics.SendOnetimeEvent("lobby:started")
+		if Platform and Platform.glVersionShort and type(Platform.glVersionShort) == "string" then
+			Analytics.SendOnetimeEvent("graphics:openglVersion", Platform.glVersionShort)
+		else
+			Analytics.SendOnetimeEvent("graphics:openglVersion","notFound")
+		end
+
+		Analytics.SendOnetimeEvent("graphics:gpu", ProcessString(tostring((Platform and Platform.gpu) or "unknown") or "unknown"))
+		Analytics.SendOnetimeEvent("graphics:glRenderer", ProcessString(tostring((Platform and Platform.glRenderer) or "unknown") or "unknown"))
+		Analytics.SendOnetimeEvent("graphics:tesselation", ((IsTesselationShaderSupported() and 1) or 0))
+		SendGraphicsSettings()
+		LateHWInfo()
+		for session in pairs(observedSessions) do
+			Capture("session_snapshot", {session = SessionContext(session), status = session:GetConnectionStatus(),
+				visibleUsers = session.userCount, source = "capture_started_not_a_login"})
+		end
+		if lobby:GetConnectionStatus() == "connected" and lobby.loginInfoEndSent then LobbyInfo() end
 	end
-
-	Analytics.SendOnetimeEvent("graphics:gpu", ProcessString(tostring((Platform and Platform.gpu) or "unknown") or "unknown"))
-	Analytics.SendOnetimeEvent("graphics:glRenderer", ProcessString(tostring((Platform and Platform.glRenderer) or "unknown") or "unknown"))
-	Analytics.SendOnetimeEvent("graphics:tesselation", ((IsTesselationShaderSupported() and 1) or 0))
-	WG.Delay(LateHWInfo,15)
-	WG.Delay(GetInfologs,17)
-	WG.Delay(GetDesyncGameStates, 25)
+	captureSnapshot()
+	if UPSTREAM_TELEMETRY_ENABLED then
+		WG.Delay(LateHWInfo,15)
+		WG.Delay(GetInfologs,17)
+		WG.Delay(GetDesyncGameStates, 25)
+	end
 end
 
 --------------------------------------------------------------------------------
@@ -787,6 +895,83 @@ end
 
 function widget:Initialize()
 	WG.Analytics = Analytics
+	recorder = Recorder.New()
+	WG.LocalDiagnostics = {
+		GetStatus = function()
+			local status = recorder:Status()
+			status.error = captureError or status.error
+			return status
+		end,
+		Start = function()
+			captureError = nil
+			if Capturing() then return true end
+			local ok, err = recorder:Start()
+			if not ok then return nil, err end
+			local hadMarker = VFS.FileExists(CAPTURE_MARKER, VFS.RAW)
+			local file
+			local saved = pcall(function()
+				file = assert(io.open(CAPTURE_MARKER, "w"))
+				assert(file:write("Local diagnostics only. Telemetry uploads remain disabled.\n"))
+			end)
+			local closed, closeResult = false, nil
+			if file then closed, closeResult = pcall(function() return file:close() end) end
+			saved = saved and closed and closeResult
+			if not saved then
+				recorder:Stop()
+				if not hadMarker then pcall(os.remove, CAPTURE_MARKER) end
+				captureError = "Cannot save the local capture preference."
+				return nil, captureError
+			end
+			Capture("capture_started", {telemetryUploadsEnabled = false,
+				omitted = "Passwords, password hashes, tokens and raw crash-log bodies. Not a packet capture."})
+			if captureSnapshot then captureSnapshot() end
+			local status = recorder:Status()
+			if not status.enabled then return nil, status.error end
+			return true
+		end,
+		Stop = function()
+			Capture("capture_stopped", {telemetryUploadsEnabled = false})
+			recorder:Stop()
+			captureError = nil
+			if VFS.FileExists(CAPTURE_MARKER, VFS.RAW) then
+				local ok, removed = pcall(os.remove, CAPTURE_MARKER)
+				if not ok or not removed then
+					captureError = "Capture stopped, but could not clear its startup preference."
+					return nil, captureError
+				end
+			end
+			return true
+		end,
+		Login = function(session, user, password, passwordHash, clientVersion, localIP)
+			ObserveSession(session)
+			sessionContexts[session] = {host = session.host, port = session.port, username = user}
+			if not Capturing() then return end
+			recorder:RememberSecret(password)
+			recorder:RememberSecret(passwordHash)
+			local mac, system = (session.agent or ""):match("^(%S+)%s+(%S+)")
+			Capture("login_attempt", {destination = {host = session.host, port = session.port},
+				session = SessionContext(session), username = user, client = clientVersion,
+				identifiers = {macAddrHash = mac, sysInfoHashPrefix = system}, localIP = localIP,
+				protocolFlags = "b sp", passwordHash = "[redacted]", source = "real_login_attempt_not_telemetry",
+				note = "The server sees the connection IP; no external IP lookup is performed."})
+		end,
+		Download = function(name, fileType, resource)
+			if not Capturing() then return end
+			local destination
+			if resource and type(resource.url) == "string" then
+				local authority, path = resource.url:match("^%a[%w+.-]*://([^/%?#]+)([^%?#]*)")
+				local queryKeys = {}
+				for key in (resource.url:match("%?([^#]*)") or ""):gmatch("([^&=]+)=?[^&]*") do
+					queryKeys[#queryKeys + 1] = key
+				end
+				destination = {host = authority and authority:gsub("^.*@", ""), path = path, queryKeys = queryKeys,
+					queryValuesOmitted = true}
+			end
+			Capture("download_requested", {destination = destination, fileType = fileType,
+				requestedFile = resource and "resource" or name, source = "request_to_local_launcher_not_http_capture",
+				note = "No account fields added by this request. External downloader headers are not captured."})
+		end,
+	}
 
 	local function OnConnected()
 		--Spring.Echo("Analytics OnConnected")
@@ -806,11 +991,25 @@ function widget:Initialize()
 	end
 
 	lobby = WG.LibLobby.lobby
-	lobby:AddListener("OnConnect", OnConnected)
-	lobby:AddListener("OnDisconnected", OnDisconnected)
-	lobby:AddListener("OnS_Client_Errorlog", GetErrorLog)
+	isConnected = lobby.finishedConnecting == true or lobby:GetConnectionStatus() == "connected"
+	ObserveSession(lobby)
+	Listen(lobby, "OnConnect", OnConnected)
+	Listen(lobby, "OnDisconnected", OnDisconnected)
+	Listen(lobby, "OnS_Client_Errorlog", GetErrorLog)
+	if VFS.FileExists(CAPTURE_MARKER, VFS.RAW) then WG.LocalDiagnostics.Start() end
 
 	WG.Delay(DelayedInitialize, 1)
+end
+
+function widget:Shutdown()
+	shutdown = true
+	if recorder then recorder:Stop() end
+	for session, callbacks in pairs(observedSessions) do
+		for event, callback in pairs(callbacks) do session:RemoveListener(event, callback) end
+	end
+	for _, entry in ipairs(analyticsListeners) do entry[1]:RemoveListener(entry[2], entry[3]) end
+	WG.LocalDiagnostics = nil
+	if WG.Analytics == Analytics then WG.Analytics = nil end
 end
 
 function widget:GetConfigData()

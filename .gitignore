@@ -3,3 +3,5 @@ devmode.txt
 .vscode/settings.json
 __pycache__/
 *.pyc
+/diagnostics/
+/local-telemetry.enabled

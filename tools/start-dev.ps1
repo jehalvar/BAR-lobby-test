@@ -1,6 +1,7 @@
 param(
     [Parameter(Mandatory = $true)][string]$Engine,
-    [string]$DataDirectory = (Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'BAR-lobby-test-runtime')
+    [string]$DataDirectory = (Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'BAR-lobby-test-runtime'),
+    [switch]$CaptureTelemetry
 )
 $ErrorActionPreference = 'Stop'
 $sourceDirectory = (Resolve-Path -LiteralPath (Split-Path -Parent $PSScriptRoot)).Path
@@ -69,6 +70,10 @@ if (-not (Test-Path -LiteralPath $engineConfig)) {
         Set-Content -LiteralPath $engineConfig -Encoding utf8
 }
 'Isolated BAR-lobby-test development runtime.' | Set-Content -LiteralPath $marker -Encoding utf8
+if ($CaptureTelemetry) {
+    'Local diagnostics only. Telemetry uploads remain disabled.' |
+        Set-Content -LiteralPath (Join-Path $runtimeDirectory 'local-telemetry.enabled') -Encoding ascii
+}
 Write-Output "Starting isolated development lobby from $sourceDirectory"
 Write-Output "Runtime data: $runtimeDirectory"
 & $enginePath --window --isolation "--isolation-dir=$runtimeDirectory" "--write-dir=$runtimeDirectory" "--config=$engineConfig" '--menu=BYAR Chobby $VERSION'

@@ -56,6 +56,22 @@ Only one connection is the active gameplay session. Chat is cleared on a server 
 
 Upstream analytics, lobby-roster reporting and crash-report transmission are disabled in this fork. Existing login metadata and ordinary server/game/download traffic remain. Upstream publishing workflows are guarded so this repository cannot deploy to BAR's release/CDN infrastructure.
 
+## Local telemetry diagnostics
+
+To inspect what happens when you sign in to different servers, open **Browse all servers → Connection info → Local diagnostics → Start local capture**. You can also launch with `tools/start-dev.ps1 -Engine 'C:\path\to\spring.exe' -CaptureTelemetry`. Capture is off by default; enabling it saves a `local-telemetry.enabled` marker in the isolated runtime, so it remains enabled on future launches until you choose **Stop capture** (or remove that marker).
+
+Each capture creates a readable JSON Lines file in the runtime's `diagnostics` directory. The dialog shows the current path, event count and any write error. Each capture stops at 10 MiB; starting again creates a new file. Logs contain identifying data and are excluded from Git when using the checkout as a runtime.
+
+The records distinguish these cases:
+
+- `login_attempt` and `login_status`: actual primary/background login attempts and outcomes, with the selected endpoint, username, client version and hardware-derived identifiers. This does not claim that every attempted write reached the server.
+- `suppressed_telemetry`: locally captured analytics that **are not transmitted**. Ordinary upstream events would use the active lobby connection, which can be a community server. The separate community `lobby:info` report would target the official telemetry endpoint and can contain the community username and visible player roster.
+- `session_snapshot`: the sessions already present when capture begins, not a new login. Background sessions do not gain additional analytics or roster transmissions.
+- `download_requested`: requests passed to the local launcher, including the resource host/path and query-key names. Query values, URL credentials and local destination paths are omitted. The external downloader's HTTP headers and cookies are outside this capture.
+- `suppressed_crash_report`: metadata and body size when a crash-report event occurs. Raw/compressed crash logs are omitted, and diagnostic mode does not start the old automatic crash-log scanning/upload prompts.
+
+Login records omit passwords, password hashes and authentication tokens; raw crash-log bodies are excluded. Recognized credential fields and known session secrets are redacted from captured values. This is not a general-purpose scrubber for arbitrary text. Usernames, hardware hashes and roster entries are intentionally retained locally for this inspection. This is application-level diagnostics, not a complete network capture, and it does not determine what a server stores or how it makes moderation decisions. Actual login/game/download traffic still follows the server you select; **no telemetry upload switch is provided**.
+
 ## Tests
 
 ```sh

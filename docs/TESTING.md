@@ -4,11 +4,13 @@ Checked on 4 December 2026.
 
 ## Automated
 
-`python tests/run_lua_tests.py` passes Lua 5.1 syntax checks for 16 production files, 68 protocol/session assertions, 30 browser UI assertions and 18 account/chat/cache assertions. The UI suite runs the production widget against mock Chili controls and real LCS session objects; it checks behavior and control lifetime, not pixel layout. Sockets are simulated; no real accounts are used. `tests/launch_validation.ps1` adds 5 Windows launcher rejection checks. Total: 121 assertions.
+`python tests/run_lua_tests.py` passes Lua 5.1 syntax checks for 18 production files, 68 protocol/session assertions, 40 browser UI assertions, 18 account/chat/cache assertions, 123 diagnostic-recorder assertions and 33 telemetry integration assertions. The UI suite runs the production widget against mock Chili controls and real LCS session objects; it checks behavior and control lifetime, not pixel layout. Sockets are simulated; no real accounts are used. `tests/launch_validation.ps1` adds 5 Windows launcher rejection checks. Total: 287 assertions.
 
 Coverage includes endpoint validation, duplicate room IDs, query/server/waiting filters, account isolation, discovery restrictions, handoff delays, a room ID reused by a different host, old-primary reconnection, rejection/redirect/agreement handling, login queue heartbeats, timeouts, custom-content join restrictions, persisted settings, shutdown cleanup, and a menu Update call without a delta-time argument.
 
-GitHub Actions runs all three Lua suites plus a Windows launcher-validation job. The Python runner additionally compiles modified Lua production files.
+GitHub Actions runs all five Lua suites plus a Windows launcher-validation job. The Python runner additionally compiles modified Lua production files.
+
+Telemetry tests run the production analytics widget, recorder and LOGIN implementation with simulated files/sockets. They cover destination attribution for active and background sessions, suppressed official roster reports, secret omission, crash metadata without bodies, persisted opt-in, Stop, write failures, safe denial context after session cleanup, and continued normal login when diagnostics fails. No telemetry socket or command is permitted in those tests.
 
 ## Native Windows smoke test
 
@@ -19,6 +21,8 @@ The 0.2 audit fixes the Rapid Pool Cache divide-by-zero warning and covers empty
 A subsequent logged-in browser crash was reproduced from the native log: stringifying an LCS session after garbage collection caused a C stack overflow and widget removal. The browser now compares session references directly. Regression tests force garbage collection, select the connected server, then close/reopen the browser. The new test failed on the previous code and passes with the fix; no live account login was used.
 
 For the revised 0.2 interface, the widget loaded in the isolated native runtime without its own startup error, but desktop testing was interrupted with Escape before a completed visual verification. The new room cards, forms and sample-preview layout still require a human visual check. No live server login was performed.
+
+Local diagnostics was then enabled in the isolated runtime and tested through a native fullscreen startup with automatic login disabled. The engine created a JSONL capture containing startup analytics and an offline session snapshot; no login-attempt record or matching analytics/diagnostics startup error was found. This verifies native local file creation, not live server outcomes or all HTTP traffic. The new diagnostics dialog is covered with mock Chili controls; its visual layout still needs a human check.
 
 ## Manual checks still required
 

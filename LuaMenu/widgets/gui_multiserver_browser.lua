@@ -92,11 +92,37 @@ local function tabFields(fields)
     end
     WG.Chili.Screen0:FocusControl(fields[1])
 end
+local diagnosticsInfo
 local function connectionInfo()
-    local panel = popup('Connections and your data', 390)
+    local panel = popup('Connections and your data', 420)
     label(panel, 'Each server has its own account.', 18, 38, '90%', 30, ACCENT, 2)
     label(panel, 'Connecting sends your username, password hash, client version and hardware-derived identifiers to the selected server. Its operator can see your IP address.\n\nConnections use legacy TCP without TLS. Use a separate password for each community. Background passwords stay in memory for this session.\n\nOfficial-server approval is unconfirmed. Separate downloads may still contact BAR services; analytics and roster reporting are disabled in this fork.', 18, 85, '90%', 235)
-    button(panel, 'Got it', 18, 315, '90%', closeForm)
+    button(panel, 'Local diagnostics', 18, 345, '45%', function() diagnosticsInfo() end)
+    button(panel, 'Got it', '52%', 345, '44%', closeForm)
+end
+diagnosticsInfo = function(message)
+    local api = WG.LocalDiagnostics
+    local available = api and type(api.GetStatus) == 'function' and type(api.Start) == 'function' and type(api.Stop) == 'function'
+    local state = available and api.GetStatus() or {}
+    local panel = popup('Local diagnostics', 540)
+    label(panel, 'Saved on this computer. No telemetry uploads.', 18, 36, '90%', 50, ACCENT, 2)
+    label(panel, 'Records login destinations, usernames and hardware identifiers, plus telemetry events that would otherwise be sent.\n\nPasswords, tokens and raw crash bodies are excluded. Normal login and downloads still use the network.', 18, 95, '90%', 125)
+    label(panel, not available and 'Local diagnostics unavailable' or (state.enabled and 'Capturing locally' or 'Capture stopped'), 18, 225, '90%', 25, state.enabled and ACCENT or MUTED)
+    label(panel, string.format('%d events  /  %.1f KB', tonumber(state.count) or 0, (tonumber(state.bytes) or 0) / 1024), 18, 254, '90%', 24, MUTED)
+    label(panel, 'Log file (relative to the runtime folder)', 18, 285, '90%', 22, MUTED)
+    WG.Chili.EditBox:New{parent = panel, x = 18, right = 18, y = 310, height = 36,
+        text = state.path or 'Start capture to create a log file.', editable = false, selectable = true,
+        tooltip = state.path, objectOverrideFont = font(1)}
+    label(panel, clean(message or state.error or (available and 'Saved for future launches. Each capture stops at 10 MB. Files can contain usernames and player rosters.' or 'Reopen this panel after the diagnostics handler has loaded.'), 180), 18, 355, '90%', 60, MUTED)
+    local toggle = button(panel, state.enabled and 'Stop capture' or 'Start local capture', 18, 424, '60%', function()
+        local ok, err
+        if state.enabled then ok, err = api.Stop() else ok, err = api.Start() end
+        diagnosticsInfo(err)
+    end, {classname = 'action_button'})
+    toggle:SetEnabled(available == true)
+    button(panel, 'Refresh', '66%', 424, '30%', function() diagnosticsInfo() end)
+    button(panel, 'Back', 18, 473, '45%', connectionInfo)
+    button(panel, 'Close', '52%', 473, '44%', closeForm)
 end
 local function connectForm(id)
     if preview then return end

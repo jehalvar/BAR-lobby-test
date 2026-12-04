@@ -61,9 +61,13 @@ function Interface:Login(user, password, cpu, localIP, lobbyVersion)
 	end
 
 	if self.buffer then self.buffer = "" end 
-	password = VFS.CalculateHash(password, 0)
+	local passwordHash = VFS.CalculateHash(password, 0)
 	local sentence = "LuaLobby " .. lobbyVersion .. "\t" .. self.agent .. "\t" .. "b sp"
-	local cmd = concat("LOGIN", user, password, "0", localIP, sentence)
+	-- Diagnostic capture is opt-in and must never prevent an ordinary login.
+	if WG.LocalDiagnostics then
+		pcall(WG.LocalDiagnostics.Login, self, user, password, passwordHash, "LuaLobby " .. lobbyVersion, localIP)
+	end
+	local cmd = concat("LOGIN", user, passwordHash, "0", localIP, sentence)
 	self:_SendCommand(cmd)
 	return self
 end

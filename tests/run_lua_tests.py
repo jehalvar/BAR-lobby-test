@@ -15,6 +15,7 @@ paths += [ROOT / path for path in (
     "LuaMenu/widgets/chobby/components/battle/battle_list_window.lua",
     "LuaMenu/widgets/gui_login_window.lua",
     "LuaMenu/widgets/api_analytics.lua",
+    "LuaMenu/widgets/sl_loopback.lua",
     "LuaMenu/widgets/api_rapid_pool_cache.lua",
     "LuaMenu/widgets/chobby/components/chat_windows.lua",
     "LuaMenu/widgets/chobby/components/interface_root.lua",

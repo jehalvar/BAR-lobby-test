@@ -2,6 +2,7 @@
 -- events, parent/child lifetime and enabled state, without requiring a renderer.
 local checks, created, now, networkAttempts = 0, 0, 0, 0
 local controls, confirmation, active, primary, joins = {}, nil, nil, nil, {}
+local diagnosticsState, diagnosticsStarts, diagnosticsStops, diagnosticsError
 -- Use Chobby's actual class system for sessions: plain Lua tables hide its
 -- garbage-collection-sensitive __tostring behavior.
 local LCS = dofile('libs/lcs/LCS.lua')
@@ -80,6 +81,7 @@ VFS = {Include = function(path) return dofile(path) end}
 LUA_DIRNAME = 'LuaMenu/'
 local function boot(config)
     controls, confirmation = {}, nil
+    diagnosticsState, diagnosticsStarts, diagnosticsStops, diagnosticsError = {enabled = false, count = 0, bytes = 0}, 0, 0, nil
     primary = TestLobby()
     primary.status, primary.battles, primary.listeners = 'offline', {}, {}
     primary.host, primary.port = 'server4.beyondallreason.info', 8200
@@ -114,6 +116,20 @@ local function boot(config)
         },
         LibLobby = {lobby = primary, CreateDiscoverySession = network},
         LoginWindowHandler = {LoginToServer = network},
+        LocalDiagnostics = {
+            GetStatus = function() return diagnosticsState end,
+            Start = function()
+                diagnosticsStarts = diagnosticsStarts + 1
+                if diagnosticsError then return nil, diagnosticsError end
+                diagnosticsState.enabled, diagnosticsState.path = true, 'diagnostics/telemetry-test.jsonl'
+                return true
+            end,
+            Stop = function()
+                diagnosticsStops = diagnosticsStops + 1
+                diagnosticsState.enabled = false
+                return true
+            end,
+        },
     }
     widget = {}; dofile('LuaMenu/widgets/gui_multiserver_browser.lua'); active = widget
     if config then active:SetConfigData(config) end
@@ -126,6 +142,35 @@ check(networkAttempts == 0, 'Opening the browser makes no server connections')
 local initialControls = created
 tick(); tick()
 check(created == initialControls, 'Unchanged refresh preserves existing controls')
+click(caption('Connection info')); click(caption('Local diagnostics'))
+check(textNode('Capture stopped') and diagnosticsStarts == 0, 'Inspecting diagnostics does not enable capture')
+check(textNode('Saved on this computer. No telemetry uploads.'), 'Diagnostics clearly describes local-only capture')
+click(caption('Start local capture'))
+check(diagnosticsStarts == 1 and textNode('Capturing locally') and caption('Stop capture'), 'Explicit capture opt-in updates status and action')
+check(find(function(c) return c.kind == 'EditBox' and c.text == 'diagnostics/telemetry-test.jsonl' and c.editable == false and c.selectable end), 'Diagnostic log path is selectable without being editable')
+diagnosticsState.count, diagnosticsState.bytes = 3, 2048
+click(caption('Refresh'))
+check(textNode('3 events  /  2.0 KB'), 'Refresh displays the current diagnostic counters')
+click(caption('Stop capture'))
+check(diagnosticsStops == 1 and textNode('Capture stopped'), 'Stop capture updates status without a login action')
+local stopDiagnostics = WG.LocalDiagnostics.Stop
+WG.LocalDiagnostics.Stop = function()
+    diagnosticsState.enabled = false
+    diagnosticsState.error = 'Capture stopped; could not clear the next-launch setting'
+end
+click(caption('Start local capture')); click(caption('Stop capture'))
+check(textNode('Capture stopped') and textNode(diagnosticsState.error), 'Stopping displays a saved-setting error even when capture has stopped')
+WG.LocalDiagnostics.Stop, diagnosticsState.error = stopDiagnostics, nil
+diagnosticsError = 'Cannot open local diagnostic file'
+click(caption('Start local capture'))
+check(textNode(diagnosticsError) and textNode('Capture stopped'), 'Capture failures remain visible in the diagnostic panel')
+local diagnosticsAPI = WG.LocalDiagnostics
+WG.LocalDiagnostics = nil
+click(caption('Refresh'))
+check(textNode('Local diagnostics unavailable') and not caption('Start local capture').enabled, 'Missing diagnostic handler disables capture controls')
+WG.LocalDiagnostics = diagnosticsAPI
+click(caption('Back')); click(caption('Got it'))
+check(networkAttempts == 0, 'Diagnostic controls never connect or log in to a server')
 click(card('SolarGang BAR Server')); tick()
 check(caption('Connect') and caption('Edit') and caption('Remove'), 'Selected disconnected server exposes account and profile actions')
 click(caption('Edit'))
