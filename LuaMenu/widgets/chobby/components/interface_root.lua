@@ -1221,6 +1221,10 @@ function GetInterfaceRoot(optionsParent, mainWindowParent, fontFunction)
 			battleListWindowJoinBattle(battle)
 		end
 	end
+
+	function externalFunctions.ResetForServer()
+		chatWindows:ResetForServer()
+	end
 	-------------------------------------------------------------------
 	-- Listening
 	-------------------------------------------------------------------

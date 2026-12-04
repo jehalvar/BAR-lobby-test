@@ -56,7 +56,11 @@ function widget:Initialize()
 	--// Export Widget Globals
 	WG.LibLobby = {
 		lobby = self.lobby, -- instance (singleton)
-		localLobby = self.localLobby
+		localLobby = self.localLobby,
+		CreateDiscoverySession = function()
+			local restrict = VFS.Include(LUA_DIRNAME .. "widgets/chobby/multiserver/browser_session.lua", nil, VFS.RAW_FIRST)
+			return restrict(Interface())
+		end,
 	}
 
 end

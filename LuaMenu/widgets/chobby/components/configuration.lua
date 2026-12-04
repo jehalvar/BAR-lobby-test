@@ -680,24 +680,27 @@ function Configuration:SetConfigData(data)
 end
 
 function Configuration:GetConfigData()
+	-- A handoff's credentials belong only to its endpoint and this process.
+	-- Persist the original account/settings, never the transient active account.
+	local account = self.multiServerOriginal or self
 	local rememberedPassword = false
-	if self.rememberPassword then
-		rememberedPassword = self.password
+	if account.rememberPassword then
+		rememberedPassword = account.password
 	end
 	return {
 		tempChangedShowSkill = self.tempChangedShowSkill, -- should be removed at 1.1.2024
 		autoLaunchAsSpectator = self.autoLaunchAsSpectator,
-		serverAddress = self.serverAddress,
-		serverPort = self.serverPort,
-		userName = self.userName,
+		serverAddress = account.serverAddress,
+		serverPort = account.serverPort,
+		userName = account.userName,
 		suggestedNameFromSteam = self.suggestedNameFromSteam,
 		uiScalesForScreenSizes = self.uiScalesForScreenSizes,
-		rememberPassword = self.rememberPassword,
+		rememberPassword = account.rememberPassword,
 		password = rememberedPassword,
-		autoLogin = self.autoLogin,
+		autoLogin = account.autoLogin,
 		uploadLogPrompt = self.uploadLogPrompt,
 		firstLoginEver = self.firstLoginEver,
-		wantAuthenticateWithSteam = self.wantAuthenticateWithSteam,
+		wantAuthenticateWithSteam = account.wantAuthenticateWithSteam,
 		useSteamBrowser = self.useSteamBrowser,
 		steamLinkComplete = self.steamLinkComplete,
 		alreadySeenFactionPopup4 = self.alreadySeenFactionPopup4,
@@ -710,7 +713,7 @@ function Configuration:GetConfigData()
 		battleFilterOutOfRange = self.battleFilterOutOfRange,
 		battleFilterVsAI = self.battleFilterVsAI,
 		battleFilterPvMode = self.battleFilterPvMode,
-		channels = self.channels,
+		channels = account.channels,
 		gameConfigName = self.gameConfigName,
 		language = self.language,
 		game_fullscreen = self.game_fullscreen,
@@ -797,7 +800,7 @@ function Configuration:GetConfigData()
 		queueExitConfirmPromptDoNotAskAgain = self.queueExitConfirmPromptDoNotAskAgain,
 		pluginsInstallDisclaimerAccepted = self.pluginsInstallDisclaimerAccepted,
 		supperAnnouncementKey = self.supperAnnouncementKey,
-		rejoinBattleID = self.rejoinBattleID
+		rejoinBattleID = not self.multiServerSession and self.rejoinBattleID or nil
 	}
 end
 
@@ -840,6 +843,7 @@ end
 ---------------------------------------------------------------------------------
 
 function Configuration:GetServerAddress()
+	if self.multiServerSession then return self.multiServerSession.host end
 	if self.ForceDefaultServer then
 		return self.DefaultServerHost
 	end
@@ -847,10 +851,26 @@ function Configuration:GetServerAddress()
 end
 
 function Configuration:GetServerPort()
+	if self.multiServerSession then return self.multiServerSession.port end
 	if self.ForceDefaultServer then
 		return self.DefaultServerPort
 	end
 	return self.serverPort
+end
+
+function Configuration:UseMultiServerSession(profile, credentials)
+	if not self.multiServerOriginal then
+		self.multiServerOriginal = {}
+		for _, key in ipairs({"serverAddress", "serverPort", "userName", "password", "rememberPassword", "autoLogin", "wantAuthenticateWithSteam", "channels"}) do
+			self.multiServerOriginal[key] = self[key]
+		end
+	end
+	self.multiServerSession = profile
+	self.channels = {main = true}
+	self.rejoinBattleID, self.lastStartedBattleID = nil, nil
+	self.serverAddress, self.serverPort = profile.host, profile.port
+	self.userName, self.password = credentials.user, credentials.password
+	self.autoLogin, self.rememberPassword, self.wantAuthenticateWithSteam = false, false, false
 end
 
 function Configuration:GetErrorColor()

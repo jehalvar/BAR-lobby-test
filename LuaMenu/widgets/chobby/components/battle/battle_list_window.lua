@@ -115,6 +115,17 @@ function BattleListWindow:init(parent)
 
 	self:super("init", parent, "Play or watch a game", true, nil, nil, nil, 34)
 	self.name = "BattleListWindow"
+	self.lblTitle:SetVisibility(false)
+	Button:New {
+		x = 20, y = 7, width = 220, height = 45,
+		caption = "Browse all servers",
+		objectOverrideFont = myFont3,
+		classname = "option_button",
+		parent = self.window,
+		OnClick = {function()
+			if WG.MultiServerBrowser then WG.MultiServerBrowser.Open() end
+		end},
+	}
 
 	self.searchbar = EditBox:New{
 		x = 418,

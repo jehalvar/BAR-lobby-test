@@ -53,7 +53,7 @@ function Interface:Login(user, password, cpu, localIP, lobbyVersion)
 	password = self:TextEraseNewline(password)
 
 	-- overwrite lobbyVersion by local function, since it´s not provided by caller right now or given as "Chobby"
-	lobbyVersion = GetLobbyName()
+	lobbyVersion = "BAR-lobby-test/0.1 " .. GetLobbyName()
 
 	self:super("Login", user, password, cpu, localIP, lobbyVersion)
 	if localIP == nil then
@@ -62,8 +62,8 @@ function Interface:Login(user, password, cpu, localIP, lobbyVersion)
 
 	if self.buffer then self.buffer = "" end 
 	password = VFS.CalculateHash(password, 0)
-	sentence = "LuaLobby " .. lobbyVersion .. "\t" .. self.agent .. "\t" .. "b sp"
-	cmd = concat("LOGIN", user, password, "0", localIP, sentence)
+	local sentence = "LuaLobby " .. lobbyVersion .. "\t" .. self.agent .. "\t" .. "b sp"
+	local cmd = concat("LOGIN", user, password, "0", localIP, sentence)
 	self:_SendCommand(cmd)
 	return self
 end

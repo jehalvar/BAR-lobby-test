@@ -266,7 +266,7 @@ function LoginWindowHandler.QueueRegister(name, password, email)
 end
 
 function LoginWindowHandler.TryLoginMultiplayer(name, password)
-	Spring.Echo("LoginWindowHandler.TryLoginMultiplayer",name, password)
+	Spring.Echo("LoginWindowHandler.TryLoginMultiplayer")
 	if wantLoginStatus[lobby:GetConnectionStatus()] then
 		if (not TrySimpleSteamLogin()) and (not TrySimpleLogin()) then
 			local loginWindow = GetNewLoginWindow(nil, "LoginWindowHandler:TryLoginMultiplayer")
@@ -281,6 +281,21 @@ function LoginWindowHandler.TryLogin(newLoginAcceptedFunction)
 		local loginWindow = GetNewLoginWindow(nil, "LoginWindowHandler:TryLogin")
 		local popup = WG.Chobby.PriorityPopup(loginWindow.window, loginWindow.CancelFunc, loginWindow.AcceptFunc)
 	end
+end
+
+-- Keep the existing agreement, moderation, registration and error UI for the
+-- active session instead of bypassing Chobby's normal login lifecycle.
+function LoginWindowHandler.LoginToServer(profile, credentials)
+	registerName, registerPassword, registerEmail = nil, nil, nil
+	loginAcceptedFunction = nil
+	WG.Chobby.interfaceRoot.ResetForServer()
+	WG.Chobby.Configuration:UseMultiServerSession(profile, credentials)
+	if currentLoginWindow and currentLoginWindow.RemoveListeners then currentLoginWindow:RemoveListeners() end
+	local loginWindow = GetNewLoginWindow(nil, "Multi-server handoff")
+	WG.Chobby.PriorityPopup(loginWindow.window, loginWindow.CancelFunc, loginWindow.AcceptFunc)
+	loginWindow.ebUsername:SetText(credentials.user)
+	loginWindow.ebPassword:SetText(credentials.password)
+	loginWindow:tryLogin()
 end
 
 --------------------------------------------------------------------------------

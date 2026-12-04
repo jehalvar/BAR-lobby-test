@@ -5,6 +5,7 @@ on:
   workflow_dispatch:
 jobs:
   publish_config:
+    if: github.repository == 'beyond-all-reason/BYAR-Chobby'
     runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v3

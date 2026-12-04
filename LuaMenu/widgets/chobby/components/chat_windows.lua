@@ -1066,3 +1066,15 @@ function ChatWindows:ClearHistory()
 		console:ClearHistory()
 	end
 end
+
+function ChatWindows:ResetForServer()
+	-- Same-named users/channels on different servers are not the same identity.
+	for name in pairs(self.privateChatConsoles) do self.tabPanel:RemoveTab(name, true) end
+	for name in pairs(self.channelConsoles) do self.tabPanel:RemoveTab(name, true) end
+	self.privateChatConsoles, self.channelConsoles, self.userListPanels, self.tabbars = {}, {}, {}, {}
+	self.tabbars.Debug = self.debugConsole
+	self.switchToTabOnJoin = false
+	self.currentTab, self.storedCurrentTab, self.totalNewMessages = false, false, 0
+	self:ClearHistory()
+	self:UpdateJoinPosition()
+end

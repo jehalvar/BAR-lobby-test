@@ -31,7 +31,8 @@ local ANALYTICS_EVENT = "analyticsEvent_"
 local ANALYTICS_EVENT_ERROR = "analyticsEventError_"
 
 -- Do not send analytics for dev versions as they will likely be nonsense.
-local ACTIVE = true -- means that we either have an unauthed or an authed connection to server.
+local UPSTREAM_TELEMETRY_ENABLED = false
+local ACTIVE = UPSTREAM_TELEMETRY_ENABLED
 
 local lobby = nil
 local Configuration
@@ -105,6 +106,7 @@ local commands = {} -- table with possible commands
 local infologDirectory = "log/"
 
 function SendBARAnalytics(cmdName,args,isEvent)
+	if not UPSTREAM_TELEMETRY_ENABLED then return end
 	if PRINT_DEBUG then Spring.Log("Chobby", LOG.WARNING, "Analytics Event", cmdName, args, isEvent, client, "C/A",isConnected, ACTIVE) end
 
 	if not isConnected and client == nil then
@@ -173,6 +175,7 @@ end
 
 
 function Analytics.SendCrashReportOneTimeEvent(filename, errortype, errorkey, compressedlog, private, versionData)
+	if not UPSTREAM_TELEMETRY_ENABLED then return end
 	if PRINT_DEBUG then
 		Spring.Log("Chobby", LOG.WARNING, "BAR Analytics.SendCrashReportOneTimeEvent(filename, errortype, errorkey, compressedlog)", filename, errortype, errorkey, private)
 	elseif filename ~= "infolog.txt" then
@@ -697,6 +700,7 @@ local function LateHWInfo()
 end
 
 local function LobbyInfo()
+	if not UPSTREAM_TELEMETRY_ENABLED then return end
 	if host ~= Configuration.serverAddress then 
 		local t = {address = Configuration.serverAddress, me = Configuration.userName , count = 0}
 		if  lobby and lobby.users then 

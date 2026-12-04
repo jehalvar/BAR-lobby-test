@@ -10,6 +10,7 @@ defaults:
 
 jobs:
   build:
+    if: github.repository == 'beyond-all-reason/BYAR-Chobby'
     runs-on: ${{ matrix.os }}
     strategy:
       matrix:

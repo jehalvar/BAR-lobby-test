@@ -920,6 +920,10 @@ end
 
 function LoginWindow:RemoveListeners()
 	self:ClearRenameListeners()
+	if self.onRedirect then
+		lobby:RemoveListener("OnRedirect", self.onRedirect)
+		self.onRedirect = nil
+	end
 	if self.onAgreementEnd then
 		lobby:RemoveListener("OnAgreementEnd", self.onAgreementEnd)
 		self.onAgreementEnd = nil
@@ -1006,6 +1010,10 @@ function LoginWindow:tryLogin()
 			
 		self.onRedirect = function(listener, newaddress)
 			lobby:Disconnect()
+			if Configuration.multiServerSession then
+				self.txtError:SetText("Server requested a redirect. Update its address in the server browser; credentials were not forwarded.")
+				return
+			end
 			Configuration:SetConfigValue("serverAddress", newaddress)
 			WG.Delay(FollowRedirect, 3)
 		end

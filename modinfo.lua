@@ -1,9 +1,9 @@
 return {
   name = 'BYAR Chobby',
   shortName = 'BYAR_CHOBBY',
-  description = 'BYAR mutator for Chobby',
+  description = 'BAR-lobby-test community multi-server Chobby development build',
   version = '$VERSION',
-  mutator = 'Official',
+  mutator = 'Community',
   modtype = 5,
   onlyLocal = true,
   depend = {

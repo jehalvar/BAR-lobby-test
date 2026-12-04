@@ -1,3 +1,5 @@
 devmode.txt
 *code-workspace
 .vscode/settings.json
+__pycache__/
+*.pyc

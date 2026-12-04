@@ -1,73 +1,78 @@
-# BYAR-Chobby
+# BAR-lobby-test
 
-BYAR mutator for [Chobby](https://github.com/spring-chobby/chobby)
+Experimental Chobby client with a combined browser for independent BAR lobby servers. This is a community development fork, not an official BAR release.
 
-# Download links
+## What works in this first version
 
-- [Windows] and [Linux] https://github.com/beyond-all-reason/BYAR-Chobby/releases
+- **Browse all servers** opens a native Chobby window with server filters, room/map search, waiting-only filtering and room details.
+- Connect separate accounts to several configured servers and view their rooms together. Each room retains its server identity, even when two servers use the same room ID.
+- Joining a room on another server switches Chobby's active gameplay connection, checks that the room still exists, then uses the existing join/download flow. Leave your current room or game before switching.
+- The previous server reconnects as a background browsing session. Background sessions cannot join rooms, launch games or execute private-message commands.
+- Add custom hostname/IPv4 + port profiles. Background credentials stay in memory and are discarded on disconnect or exit; public endpoint profiles are saved.
 
-# Developing the Lobby
+The first version has automated protocol/session checks and a native Windows UI smoke test. **Live multi-server login, switching and playing a match have not yet been verified.** It is a development build, not a packaged launcher or production release.
 
-1. Download using one of the links above and start the application.
+## Server presets
 
-2. Start the application once and launch the lobby. This will download the engine and other dependencies.
+The community endpoints were checked against [beyondallreason.bar's directory](https://beyondallreason.bar/servers/) on 4 December 2026. That website is a directory and launcher project, not a lobby endpoint itself.
 
-3. Open the install directory (there's a button for that in the launcher), and create a `games` directory, then clone this repository inside the `games` directory:
+| Preset | Lobby endpoint | Initial support |
+| --- | --- | --- |
+| Official BAR | `server4.beyondallreason.info:8200` | Browse and active-session handoff; operator permission unconfirmed |
+| SolarGang BAR Server | `server.solargang.bar:8200` | Browse and active-session handoff |
+| BARcn | `38.76.194.60:8200` | Browse and active-session handoff; content compatibility unverified |
+| Modded BAR | `moddedbar.duckdns.org:8200` | Browse only; its separate content sources are not integrated |
 
-**NOTE**: The `games` directory is `data/games` under windows, and just `games` under Linux.
+Presets are a checked-in snapshot, not an automatically refreshed global directory. There is no universal discovery protocol for every BAR server. The launcher-selected server is also included. No extra server connects until you choose **Connect account**. Accounts, moderation, ratings and friends remain server-specific.
 
+## Run on Windows
+
+Requires an installed BAR/Recoil engine with its `base` directory and LuaSocket support. No Node/npm build is needed for this Lua client.
+
+From this checkout in PowerShell, replace the example engine path with your installation:
+
+```powershell
+.\tools\start-dev.ps1 -Engine 'E:\Beyond all reason\Beyond-All-Reason\data\engine\recoil_2026.09.03\spring.exe'
 ```
-git clone https://github.com/beyond-all-reason/BYAR-Chobby.git BYAR-Chobby.sdd
+
+The helper creates an isolated runtime at `$HOME\Documents\BAR-lobby-test-runtime`, links the checkout as a development lobby, and starts it in a window. It does not import your normal account settings. Use `-DataDirectory 'D:\BAR-lobby-test-runtime'` to choose another runtime outside the checkout. Run one instance per runtime directory. The helper is for Windows and needs a local filesystem supporting directory junctions.
+
+1. Open **Multiplayer → Browse all servers**.
+2. Choose **Connect account** for a server and enter the account belonging to that server.
+3. Connect another server to combine its rooms in the list.
+4. Select a room and choose **Join room** or **Join / spectate**. For another server, confirm the active-server switch.
+
+Registration, email verification, agreement acceptance and Steam authentication are not provided by background connections. Complete any required account setup through that server's regular launcher first. The discovery browser currently uses username/password login.
+
+A clean isolated runtime may need to download games, maps and engine versions before a match can start. The helper is a development launcher, not a complete offline game installation. Existing upstream rapid-cache warnings may appear when the isolated runtime has no rapid indexes.
+
+## Connection and account behavior
+
+This version uses Chobby's existing **legacy TCP transport, without TLS**. Password hashes used by the legacy protocol are not a substitute for transport encryption. TLS-only servers are unsupported. Redirects from background sessions or a managed active-session handoff are rejected; add the target endpoint explicitly instead.
+
+Only one connection is the active gameplay session. Chat is cleared on a server handoff so same-named accounts and channels are not mixed. A handoff's account is not written over the original saved account; closing the client returns to the original launcher/account configuration on the next launch. Explicitly enabling account persistence in the original stock login still follows upstream Chobby behavior.
+
+Upstream analytics, lobby-roster reporting and crash-report transmission are disabled in this fork. Existing login metadata and ordinary server/game/download traffic remain. Upstream publishing workflows are guarded so this repository cannot deploy to BAR's release/CDN infrastructure.
+
+## Tests
+
+```sh
+lua5.1 tests/multiserver_spec.lua
 ```
 
-This should result in the following directory being present: `/path/to/install/dir/data/games/BYAR-Chobby.sdd/` under . (`Beyond-All-Reason\data\games\BYAR-Chobby.sdd\LuaMenu\configs\gameConfig` should be a correct path)
+On Windows, the same checks plus syntax validation can run using Python and Lupa:
 
-4. Choose the `Dev Lobby` config from the launcher's top right dropdown menu which will run the lobby version on your PC. You can now develop and test any BYAR specific lobby functionality.
-
-To enable debugmode, make an empty `devmode.txt` in the already used game install directory (`/data/`), and then the `Settings/Developer` tab will appear in the lobby. All debug messages are visible in th Debug chat panel.
-
-# Developing the Game
-
-1. Make sure you've first finished setting up the lobby development environment (previous section)
-
-2. Open the install directory, and inside the `games` directory clone the BAR *game* repository:
-
-```
-git clone https://github.com/beyond-all-reason/Beyond-All-Reason.git BAR.sdd
+```powershell
+python -m pip install lupa
+python tests/run_lua_tests.py
 ```
 
-3. Start Chobby with `Dev Lobby` config, open the `Settings/Developer` tab and in the `Singleplayer` option choose `Beyond All Reason Dev`. The application title should change to `Beyond All Reason Dev`.
+GitHub Actions runs the Lua suite on pushes and pull requests. See [testing status and manual checks](docs/TESTING.md) and [implementation notes](docs/ARCHITECTURE.md).
 
-4. Choose Skirmish as you normally would - this will put you in a match against one Null AI by default - and start it. This should start Beyond All Reason with your local development version. You should see `Beyond All Reason $VERSION` in your window title.
+## Upstream and official-server use
 
-## Tips for BYAR-Chobby development:
+Imported from [beyond-all-reason/BYAR-Chobby](https://github.com/beyond-all-reason/BYAR-Chobby) at commit [`227fc8bc6930f7564d6005611c957efc5958e7ef`](https://github.com/beyond-all-reason/BYAR-Chobby/commit/227fc8bc6930f7564d6005611c957efc5958e7ef). This repository starts from a source snapshot rather than preserving upstream Git history. Existing source/asset notices are retained; new multi-server Lua modules use GPL-2.0-or-later. See the [original development README](docs/UPSTREAM_README.md) for upstream-specific instructions. Those release instructions are not a publishing setup for this fork.
 
-1. Use Zerobrane Studio dev env, open up any chobby Beyond-All-Reason\data\*.lua file with Zerobrane studio, then set Project->Project Directory->From current file
-2. This allows you to ctrl+shift+f to find any text in all of chobby, useful
-3. Open infolog.txt in notepad++ or anything to grep for errors.
+The client identifies itself as `BAR-lobby-test/0.1` in its login client identifier. Public documentation reviewed so far does not establish explicit permission for this multi-server design on official servers. This repository does not claim BAR endorsement or approval. Confirm the intended usage with the official operators before a public rollout; this client does not bypass bans, server restrictions or account requirements.
 
-## How to make new launcher releases:
-
-Note: Windows executables are signed, this procedure can be done only by one of the developers that have code signing cerificate.
-
-1. Modify a file in the `dist_cfg` folder (https://github.com/beyond-all-reason/BYAR-Chobby/tree/master/dist_cfg) on the `master` branch to trigger a launcher build. It should start a new action here: https://github.com/beyond-all-reason/BYAR-Chobby/actions
-2. Wait until the build **completely** finishes (the action should be green and have a check), otherwise you might create an incomplete release.
-3. Make a pre-release by finding the latest Draft here https://github.com/beyond-all-reason/BYAR-Chobby/releases, open it:
-   - click `Edit draft`
-   - Mark it as "pre-release"
-   - then `Publish Release`
-4. Use `build/sign_release.py` to sign the new launcher binary, e.g.
-
-   ```
-   python ./build/sign_release.py --signtool 'C:\Program Files (x86)\Windows Kits\10\bin\10.0.19041.0\x64\signtool.exe' v1.1832.0
-   ```
-
-5. Edit release:
-   - replace the Windows executable and `latest.yml` file with the singed version and new generated `latest.yml`
-   - untick pre-release and mark it as latest release
-6. Send new download links to .exe and .AppImage to BAR discord #website so download links on website can be updated.
-7. Note that pr-downloader is fetched from https://github.com/beyond-all-reason/spring-launcher
-
-### Contributing
-
-All contributors are welcome; if you spot an issue or bug open an issue in this repo or visit *#chobby* channel on [BAR Discord](https://discord.gg/beyond-all-reason). Pull requests are also welcome; even if it's just a spelling mistake, however if using AI tools please follow our [AI Usage Policy](/AI_POLICY.md).
+The initial multi-server implementation, tests and documentation were generated and checked with OpenAI Codex. Human review and live account testing remain outstanding. The inherited [AI usage policy](AI_POLICY.md) is retained for contributor reference; disclose AI assistance in pull requests.
