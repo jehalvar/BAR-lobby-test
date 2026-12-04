@@ -59,6 +59,17 @@ if (-not (Test-Path -LiteralPath $asar) -or (Get-FileHash -LiteralPath $asar -Al
 if ((Get-FileHash -LiteralPath $Launcher -Algorithm SHA256).Hash -ne $manifest.launcherExeSha256) {
     throw 'The installed launcher executable changed. Rebuild the custom executable after reviewing the update.'
 }
+if ($manifest.PSObject.Properties.Name -contains 'helperFiles') {
+    foreach ($file in $manifest.helperFiles) {
+        $relative = [string]$file.path
+        if ([IO.Path]::IsPathRooted($relative) -or $relative -match '(^|[/\\])\.\.([/\\]|$)') { throw 'Invalid bundled service manifest path.' }
+        $path = Join-Path $install $relative
+        Assert-PlainPath $path
+        if (-not (Test-Path -LiteralPath $path -PathType Leaf) -or (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash -ne $file.sha256) {
+            throw "Bundled launcher service is missing or changed: $relative. Run the community lobby installer again to repair it."
+        }
+    }
+}
 $payload = Join-Path $Bundle 'lobby.sdz'
 if ((Get-FileHash -LiteralPath $payload -Algorithm SHA256).Hash -ne $manifest.lobbySha256) { throw 'Bundled lobby failed its integrity check.' }
 if (@(Get-CimInstance Win32_Process -Filter "Name='spring.exe'" | Where-Object { $_.CommandLine -and $_.CommandLine.Contains($Runtime) }).Count) {

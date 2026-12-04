@@ -51,6 +51,22 @@ Rejected { & $script -Launcher $launcher -Bundle $bundle -Runtime $runtime -Prep
 [IO.File]::WriteAllText($launcher,'test fixture, never executed',$utf8)
 Rejected { & $script -Launcher $launcher -Bundle $bundle -Runtime (Join-Path $install 'data') -PrepareOnly } 'Main install accepted as runtime'
 Rejected { & $script -Launcher $launcher -Bundle $bundle -Runtime $bundle -PrepareOnly } 'Unrelated nonempty runtime accepted'
+$serviceFile = Join-Path $install 'resources/dependency.dll'
+[IO.File]::WriteAllText($serviceFile,'service fixture',$utf8)
+$manifest.helperFiles = @(@{path='resources/dependency.dll';sha256=(Get-FileHash $serviceFile).Hash})
+Json (Join-Path $bundle 'manifest.json') $manifest
+& $script -Launcher $launcher -Bundle $bundle -Runtime $runtime -PrepareOnly | Out-Null
+Check ($true) 'Intact bundled service rejected'
+[IO.File]::AppendAllText($serviceFile,'changed')
+Rejected { & $script -Launcher $launcher -Bundle $bundle -Runtime $runtime -PrepareOnly } 'Changed bundled dependency accepted'
+$manifest.helperFiles[0].path = 'resources/missing.dll'
+Json (Join-Path $bundle 'manifest.json') $manifest
+Rejected { & $script -Launcher $launcher -Bundle $bundle -Runtime $runtime -PrepareOnly } 'Missing bundled dependency accepted'
+$manifest.helperFiles[0].path = '../outside.dll'
+Json (Join-Path $bundle 'manifest.json') $manifest
+Rejected { & $script -Launcher $launcher -Bundle $bundle -Runtime $runtime -PrepareOnly } 'Escaping service manifest path accepted'
+$manifest.Remove('helperFiles')
+Json (Join-Path $bundle 'manifest.json') $manifest
 $seed.launch.engine = '../unexpected'
 Json (Join-Path $bundle 'content-seed.json') $seed
 Rejected { & $script -Launcher $launcher -Bundle $bundle -Runtime $runtime -PrepareOnly } 'Unrecognized engine metadata accepted'

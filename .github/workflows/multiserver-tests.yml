@@ -22,3 +22,6 @@ jobs:
       - name: Check packaged launcher update boundaries
         shell: powershell
         run: ./tests/packaged_launcher_validation.ps1
+      - name: Check installer excludes account data
+        shell: pwsh
+        run: python tests/test_installer_build.py

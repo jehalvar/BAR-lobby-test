@@ -1,0 +1,17 @@
+BAR Community Lobby - test release
+
+This is the community multi-server Chobby fork from github.com/jehalvar/BAR-lobby-test. It is not an official BAR release.
+
+No existing BAR installation is required. Setup installs the custom lobby and its launcher service for your Windows account and creates a Start menu shortcut. The first launch downloads the BAR engine and game content; allow several GB of free space and an internet connection. Maps download when needed.
+
+SolarGang is the initial server. Use Multiplayer > Browse all servers to choose another server. No login details are imported, and automatic login starts disabled.
+
+This lobby's analytics, player-roster reports and crash uploads are disabled. Normal server login, content downloads and game traffic still occur. Optional third-party widgets and other running clients are outside these protections.
+
+The custom lobby and launcher service do not automatically replace themselves with official versions. Install a new community release to update them. Game and engine downloads remain available. Missing or changed bundled launcher files cause startup to stop with a repair message.
+
+Your official BAR installation and shortcuts remain separate. Use the BAR Community Lobby shortcut for this client.
+
+Settings, downloads and logs are stored in %LOCALAPPDATA%\BAR-lobby-test-data. Uninstall removes the application and shortcuts but preserves this data. Local diagnostic captures, if you enable them, stay local. Extracted lobby bundles are stored in %LOCALAPPDATA%\BAR-lobby-test-bundles.
+
+This installer is unsigned. Startup has been checked locally, but multiplayer matches and a clean Windows PC still need tester verification.

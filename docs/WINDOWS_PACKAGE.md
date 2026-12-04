@@ -1,8 +1,26 @@
 # Windows package
 
-The C# entry point embeds the Lua lobby SDZ, a manifest, seed engine metadata and a PowerShell bootstrap. It uses Windows PowerShell with a process-scoped execution policy; it does not change the machine's execution policy. The installed BAR launcher remains necessary for its download service and engine startup.
+The C# entry point embeds the Lua lobby SDZ, a manifest, seed engine metadata and a PowerShell bootstrap. It uses Windows PowerShell with a process-scoped execution policy; it does not change the machine's execution policy. The portable variant uses an existing installed BAR launcher. The installer variant includes a private copy of the reviewed launcher service, so players do not need an existing BAR installation.
 
-## Runtime and updates
+## Installer build
+
+The build machine needs Python 3.11+, the Windows .NET Framework compiler, Inno Setup 6, and the reviewed launcher files. Players need only the resulting Setup EXE and Windows 10/11 x64.
+
+```powershell
+python tools/build_installer.py --launcher 'C:\path\to\Beyond-All-Reason.exe' --content-config 'C:\path\to\data\config.json' --compiler 'C:\path\to\ISCC.exe'
+```
+
+The output is `dist/installer/BAR-Community-Lobby-Setup-0.3.0.exe` plus a SHA-256 checksum file. Staging copies an allowlist of launcher application directories and runtime binaries, excluding account/game data, the official uninstaller, default server files and official self-update configuration. Each release has its own staging directory to avoid leftover files. Do not copy an entire personal BAR install into a release.
+
+The per-user installer creates Start menu shortcuts, an optional desktop shortcut, and an Installed apps entry. A nonempty install folder must already have this application's marker. The app defaults to `%LOCALAPPDATA%/Programs/BAR-lobby-test`; private mutable data defaults to `%LOCALAPPDATA%/BAR-lobby-test-data`. No junctions to an official install are created by this edition. The default official BAR client remains separate.
+
+All bundled helper files have hashes in the embedded manifest. A missing helper never opens a file picker or falls back to another launcher. The service self-update flag is disabled and its update-provider file is omitted. Do not launch the internal `support` executable directly; only the community shortcut invokes the reviewed configuration. A separate official BAR launcher must be closed before starting this one because the underlying helper uses Electron's single-instance lock.
+
+Installing a new community release in the same folder upgrades/repairs the program while preserving private data. Uninstall removes only installed application files/shortcuts; downloads, settings and local captures stay in the data directory. Extracted lobby bundles also remain available under `%LOCALAPPDATA%/BAR-lobby-test-bundles`.
+
+Native installer testing should cover silent install to a temporary directory, the installed EXE's `--prepare-only --runtime <fresh-directory>` flow with no external launcher argument, missing-helper rejection, reinstall/repair, uninstall, and retained runtime data. Separately test the first engine/game download and a complete multiplayer match on a clean Windows PC. No account login is needed for packaging checks.
+
+## Portable EXE runtime and updates
 
 - Bundles extract under `%LOCALAPPDATA%/BAR-lobby-test-bundles/<build-id>`.
 - The default runtime is `%LOCALAPPDATA%/BAR-lobby-test-player`. `--runtime` selects another dedicated empty directory. Main BAR data folders and unrelated nonempty directories are rejected.

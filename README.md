@@ -29,9 +29,19 @@ Presets are a checked-in snapshot, not an automatically refreshed global directo
 
 ## Run on Windows
 
+### Installer for other players
+
+Share `BAR-Community-Lobby-Setup-0.3.0.exe` from `dist/installer`. Players run Setup, then open **BAR Community Lobby** from the Start menu (an optional desktop shortcut is available). **No existing BAR installation, Git, Python or command-line setup is required.** Setup runs for the current Windows user without administrator access.
+
+The installer includes the custom lobby and its own reviewed launcher service. Engine, game and maps download on demand, so the first launch needs internet access and several GB of space. SolarGang is selected initially; automatic login starts disabled. Other servers are available through **Multiplayer → Browse all servers**.
+
+The installed edition keeps settings, downloads and diagnostics in `%LOCALAPPDATA%\BAR-lobby-test-data`; it does not import anyone's account or use a preinstalled official launcher. Official BAR updates cannot replace its lobby or bundled launcher service. Game/engine downloads still update; lobby/service updates require a new community installer. All bundled service files are checked before startup, and missing/changed files cause a repair error. Use the community shortcut for these protections.
+
+Windows **Installed apps** lists an uninstaller. Uninstall removes program files and shortcuts while preserving game downloads, account settings and diagnostic files. The installer remains an unsigned test release; testing a full match and a separate clean PC is still required. Source/build instructions are in [Windows packaging](docs/WINDOWS_PACKAGE.md).
+
 ### Packaged EXE
 
-`BAR-lobby-test.exe` embeds this fork and launches it through an existing BAR installation. Double-click it and select your installed `Beyond-All-Reason.exe` on first run. Use the custom EXE as your entry point. The original BAR shortcut still launches its normal client; the custom EXE does not overwrite that executable.
+The earlier portable `dist/windows/BAR-lobby-test.exe` embeds this fork and launches it through an existing BAR installation. Double-click it and select your installed `Beyond-All-Reason.exe` on first run. This portable variant differs from the installer above, which carries its own service. Use the custom EXE as your entry point. The original BAR shortcut still launches its normal client; the custom EXE does not overwrite that executable.
 
 The packaged lobby starts fullscreen with SolarGang selected. Its new account settings have automatic login and Steam authentication disabled; no credentials are imported. Its private settings and logs live in `%LOCALAPPDATA%\BAR-lobby-test-player`. Normal map, engine and game-content downloads remain available through the installed launcher's download service.
 

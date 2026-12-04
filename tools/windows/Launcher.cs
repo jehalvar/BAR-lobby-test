@@ -42,7 +42,7 @@ internal static class Launcher
     [STAThread]
     private static int Main(string[] args)
     {
-        string runtime = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "BAR-lobby-test-player");
+        string runtime = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), BuildInfo.Standalone ? "BAR-lobby-test-data" : "BAR-lobby-test-player");
         string selected = null;
         bool prepare = false, offline = false;
         try {
@@ -54,7 +54,7 @@ internal static class Launcher
                 else throw new ArgumentException("Unknown or incomplete argument: " + args[i]);
             }
             runtime = Path.GetFullPath(runtime);
-            using (var mutex = new Mutex(false, "Local\\BARLobbyTest-PackagedLauncher")) {
+            using (var mutex = new Mutex(false, "Local\\BARLobbyTest-" + (BuildInfo.Standalone ? "InstalledLauncher" : "PackagedLauncher"))) {
                 bool owned;
                 try { owned = mutex.WaitOne(0); } catch (AbandonedMutexException) { owned = true; }
                 if (!owned) throw new IOException("This custom launcher is already running.");
@@ -64,6 +64,11 @@ internal static class Launcher
                     Directory.CreateDirectory(bundle);
                     string saved = Path.Combine(bundle, "installed-launcher.txt");
                     PlainPath(saved);
+                    if (BuildInfo.Standalone) {
+                        if (selected != null) throw new ArgumentException("The installed edition uses its bundled launcher service; --launcher is not supported.");
+                        selected = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "support", "Beyond-All-Reason.exe");
+                        if (!File.Exists(selected)) throw new IOException("The bundled launcher service is missing. Run the community lobby installer again to repair it.");
+                    }
                     if (selected == null && File.Exists(saved)) selected = File.ReadAllText(saved).Trim();
                     if (selected == null) {
                         string adjacent = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "Beyond-All-Reason.exe");
