@@ -4,7 +4,7 @@ Checked on 4 December 2026.
 
 ## Automated
 
-`python tests/run_lua_tests.py` passes Lua 5.1 syntax checks for 16 production files, 68 protocol/session assertions, 28 browser UI assertions and 18 account/chat/cache assertions. The UI suite runs the production widget against mock Chili controls; it checks behavior and control lifetime, not pixel layout. Sockets are simulated; no real accounts are used. `tests/launch_validation.ps1` adds 5 Windows launcher rejection checks. Total: 119 assertions.
+`python tests/run_lua_tests.py` passes Lua 5.1 syntax checks for 16 production files, 68 protocol/session assertions, 30 browser UI assertions and 18 account/chat/cache assertions. The UI suite runs the production widget against mock Chili controls and real LCS session objects; it checks behavior and control lifetime, not pixel layout. Sockets are simulated; no real accounts are used. `tests/launch_validation.ps1` adds 5 Windows launcher rejection checks. Total: 121 assertions.
 
 Coverage includes endpoint validation, duplicate room IDs, query/server/waiting filters, account isolation, discovery restrictions, handoff delays, a room ID reused by a different host, old-primary reconnection, rejection/redirect/agreement handling, login queue heartbeats, timeouts, custom-content join restrictions, persisted settings, shutdown cleanup, and a menu Update call without a delta-time argument.
 
@@ -15,6 +15,8 @@ GitHub Actions runs all three Lua suites plus a Windows launcher-validation job.
 Launched the source checkout using Recoil 2026.09.03 and an isolated runtime. Observed the Multiplayer entry button, combined browser empty state, server presets, scrollable server list and Add server form at 1280 × 800. No live server login or match was attempted. The initial native launch exposed a missing Update delta-time argument; that defect is fixed and covered by the suite.
 
 The 0.2 audit fixes the Rapid Pool Cache divide-by-zero warning and covers empty-cache shutdown with regression checks.
+
+A subsequent logged-in browser crash was reproduced from the native log: stringifying an LCS session after garbage collection caused a C stack overflow and widget removal. The browser now compares session references directly. Regression tests force garbage collection, select the connected server, then close/reopen the browser. The new test failed on the previous code and passes with the fix; no live account login was used.
 
 For the revised 0.2 interface, the widget loaded in the isolated native runtime without its own startup error, but desktop testing was interrupted with Escape before a completed visual verification. The new room cards, forms and sample-preview layout still require a human visual check. No live server login was performed.
 

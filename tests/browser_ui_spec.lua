@@ -2,6 +2,10 @@
 -- events, parent/child lifetime and enabled state, without requiring a renderer.
 local checks, created, now, networkAttempts = 0, 0, 0, 0
 local controls, confirmation, active, primary, joins = {}, nil, nil, nil, {}
+-- Use Chobby's actual class system for sessions: plain Lua tables hide its
+-- garbage-collection-sensitive __tostring behavior.
+local LCS = dofile('libs/lcs/LCS.lua')
+local TestLobby = LCS.class{}
 local function check(condition, message)
     assert(condition, message); checks = checks + 1
 end
@@ -76,7 +80,9 @@ VFS = {Include = function(path) return dofile(path) end}
 LUA_DIRNAME = 'LuaMenu/'
 local function boot(config)
     controls, confirmation = {}, nil
-    primary = {status = 'offline', battles = {}, listeners = {}, host = 'server4.beyondallreason.info', port = 8200}
+    primary = TestLobby()
+    primary.status, primary.battles, primary.listeners = 'offline', {}, {}
+    primary.host, primary.port = 'server4.beyondallreason.info', 8200
     function primary:AddListener(event, callback)
         self.listeners[event] = self.listeners[event] or {}; table.insert(self.listeners[event], callback)
     end
@@ -169,6 +175,12 @@ primary:Emit('OnAccepted')
 primary.battles[42] = {title = 'Live fixture room', mapName = 'Test map', gameName = 'BAR test',
     founder = 'FirstHost', ip = '127.0.0.1', port = 8452, engineVersion = 'test', players = 5, maxPlayers = 8}
 primary:Emit('OnLoginInfoEnd'); tick()
+collectgarbage('collect')
+click(card('Official BAR')); tick()
+check(caption('Active account'), 'Connected server renders after real LCS session metadata is garbage-collected')
+click(caption('Close'))
+WG.MultiServerBrowser.Open(); tick()
+check(caption('Active account'), 'Browser reopens while already logged in after garbage collection')
 click(card('Live fixture room')); tick()
 check(caption('Join room') and caption('Join room').enabled, 'Live unlocked room can be selected for joining')
 local oldJoin = caption('Join room')

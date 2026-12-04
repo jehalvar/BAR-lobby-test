@@ -11,7 +11,7 @@ local Preview = VFS.Include(PATH .. 'preview.lua', nil, VFS.RAW_FIRST)
 local manager, window, form, serverPanel, roomPanel, details, statusLabel, countLabel, connectionPanel
 local savedProfiles, savedSnapshot, filter, selected, query, waitingOnly = {}, false, nil, nil, '', false
 local preview, previewRecords, search, previewButton, addButton = false, nil, nil, nil, nil
-local lastServers, lastRooms, lastDetails, lastConnection
+local lastServers, lastRooms, lastDetails, lastConnection, lastConnectionLobby
 local dirty, refresh, lastTimer = true, 0, Spring.GetTimer()
 local MUTED, ACCENT = {0.64, 0.73, 0.79, 1}, {0.45, 0.85, 0.95, 1}
 local open, render, profileForm
@@ -216,10 +216,13 @@ render = function()
         restoreScroll(serverPanel, pos)
     end
     local r = filter and records[filter]
+    local connectionLobby = r and r.lobby
+    -- LCS session objects have a __tostring metamethod that can recurse after
+    -- GC discards their registry metadata. Compare identity directly instead.
     local connSignature = tostring(filter) .. tostring(preview) .. tostring(manager.pending) .. manager.primary:GetConnectionStatus()
-        .. (r and (r.profile.name .. r.status .. tostring(r.lobby)) or '')
-    if connSignature ~= lastConnection then
-        lastConnection = connSignature
+        .. (r and (r.profile.name .. r.status) or '')
+    if connSignature ~= lastConnection or connectionLobby ~= lastConnectionLobby then
+        lastConnection, lastConnectionLobby = connSignature, connectionLobby
         connectionPanel:ClearChildren()
         label(connectionPanel, r and clean(r.profile.name, 42) or 'All servers', 0, 0, '60%', 29, nil, 2)
         label(connectionPanel, r and clean(r.profile.id) or 'Select a server on the left to connect its account.', 0, 34, '65%', 24, MUTED)

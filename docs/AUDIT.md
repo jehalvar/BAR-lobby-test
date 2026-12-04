@@ -15,6 +15,7 @@ Scope: multi-server discovery, handoff lifecycle, native browser usability, acco
 | Recreated same-named channels could reload another server/account's history | Scope chat log filenames by endpoint, account and conversation; retain old files without loading them |
 | Detached chat frames, unsent drafts and channel dialogs survived switches | Dispose the old controls and clear pending focus/input state |
 | Rebuilding every room/server control every second disturbed interaction | Rebuild only changed views and preserve scroll positions |
+| Connected-server views could crash and remove the browser widget after garbage collection | Compare LCS session references directly instead of stringifying them; reproduce with real LCS objects in the UI tests |
 | Users could add addresses but could not edit/remove them persistently | Add disconnected-server management and a complete saved profile snapshot |
 | Empty rapid caches raised an invalid numeric-format warning during shutdown | Guard zero elapsed time and test the actual cache lifecycle |
 | Development data directory could overlap the source or an unrelated installation | Reject unsafe locations before creating runtime files |
@@ -27,7 +28,7 @@ Preview uses local sample rooms with an explicit banner, disabled join controls,
 
 ## Evidence and limits
 
-119 offline assertions pass: 68 protocol/session, 28 browser controls, 18 account/chat/cache and 5 launcher checks. Syntax validation covers 16 Lua production files. See TESTING.md for commands and the remaining manual matrix.
+121 offline assertions pass: 68 protocol/session, 30 browser controls, 18 account/chat/cache and 5 launcher checks. Syntax validation covers 16 Lua production files. See TESTING.md for commands and the remaining manual matrix.
 
 The revised interface has not completed native visual verification: desktop interaction was stopped with Escape. Real accounts, live handoffs and completed matches were not tested. Official-server acceptance remains unconfirmed. Modded BAR remains browse-only, TLS is not implemented, and standalone development startup does not provide the normal launcher's resource-download service.
 
