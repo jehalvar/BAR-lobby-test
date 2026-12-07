@@ -869,7 +869,7 @@ function GetInterfaceRoot(optionsParent, mainWindowParent, fontFunction)
 		mainWindow_mainContent:UpdateClientArea()
 		if not doublePanelMode then
 			-- Keep both navigation groups clear of the Exit button at shorter sizes.
-			local usableHeight = screenHeight - titleHeightSmall - (showTopBar and topBarHeight or 0) - 104
+			local usableHeight = screenHeight - titleHeightSmall - (showTopBar and topBarHeight or 0) - 128
 			local compactHeight = math.max(24, math.min(32, math.floor((usableHeight - #rightPanelTabs * 31) / #mainMenuTabs) - 3))
 			RescaleMainWindow(2, compactHeight, 32, 3)
 			local utilityTop = 32 + #mainMenuTabs * (compactHeight + 3) + 20
