@@ -133,15 +133,15 @@ return function(theme)
         local signedIn = activeAccount ~= nil
         local officialURL = Profile.OfficialHistoryURL(activeAccount)
         local usernameText = signedIn and activeAccount.name or "Signed out"
-        initial:SetText(signedIn and (activeAccount.name:match("[%a%d]") or "?"):upper() or "—")
+        initial:SetText(signedIn and (activeAccount.name:match("[%a%d]") or "?"):upper() or "-")
         layoutLabel(username, usernameText)
         identity.tooltip = signedIn and usernameText or nil
         endpoint:SetText(signedIn and ((officialURL and "Official BAR  /  " or "Community server  /  ") ..
             activeAccount.host .. ":" .. activeAccount.port) or "Sign in to see your account details and rank.")
         local level = activeAccount and activeAccount.level
         local skill = activeAccount and activeAccount.skill
-        rankValue:SetText(level and tostring(level) or "—")
-        skillValue:SetText(skill and ("%.1f"):format(skill) or "—")
+        rankValue:SetText(level and tostring(level) or "N/A")
+        skillValue:SetText(skill and ("%.1f"):format(skill) or "N/A")
         local showSearch = not signedIn and source == "local"
         lookup:SetVisibility(showSearch)
         searchButton:SetVisibility(showSearch)
