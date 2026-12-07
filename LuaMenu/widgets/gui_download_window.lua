@@ -17,14 +17,14 @@ end
 --------------------------------------------------------------------------------
 -- Configuration
 
-local STATUS_POSITION = 420
-local BUTTON_WIDTH = 78
+local ACTION_WIDTH = 86
+local ACTIONS_EDGE = 2 * ACTION_WIDTH + 22
 
 local STATUS_PRIORITY = {
 	active = 1,
 	pending = 2,
-	cancelled = 3,
-	failed = 4,
+	cancel = 3,
+	fail = 4,
 	unsupported = 5,
 	success = 6,
 }
@@ -67,10 +67,8 @@ local function CreateDownloadEntry(downloadData)
 	local fileType = downloadData.fileType
 	local completionOrder = false
 
-	local sortData = {downloadData.priority - downloadData.id/100000, downloadData.name, statusPriority}
-
+	local sortData = {downloadData.priority - downloadData.id/100000, downloadData.name, 1}
 	local progressBar
-	local statusPriority = 1
 
 	local holder = Panel:New {
 		x = 0,
@@ -82,10 +80,10 @@ local function CreateDownloadEntry(downloadData)
 	}
 
 	local retryButton = Button:New {
-		x = 7 + BUTTON_WIDTH + 4,
-		y = 3,
-		bottom = 3,
-		width = BUTTON_WIDTH - 4,
+		right = 8,
+		y = 15,
+		height = 32,
+		width = ACTION_WIDTH,
 		caption = i18n("retry"),
 		objectOverrideFont = WG.Chobby.Configuration:GetFont(2),
 		classname = "action_button",
@@ -98,10 +96,10 @@ local function CreateDownloadEntry(downloadData)
 	}
 
 	local cancelButton = Button:New {
-		x = 7 + BUTTON_WIDTH + 4,
-		y = 3,
-		bottom = 3,
-		width = BUTTON_WIDTH - 4,
+		right = 8,
+		y = 15,
+		height = 32,
+		width = ACTION_WIDTH,
 		caption = i18n("cancel"),
 		objectOverrideFont = WG.Chobby.Configuration:GetFont(2),
 		classname = "negative_button",
@@ -114,10 +112,10 @@ local function CreateDownloadEntry(downloadData)
 	}
 
 	local priorityButton = Button:New {
-		x = 3,
-		y = 3,
-		bottom = 3,
-		width = BUTTON_WIDTH + 4,
+		right = ACTION_WIDTH + 14,
+		y = 15,
+		height = 32,
+		width = ACTION_WIDTH,
 		caption = i18n("to_front"),
 		objectOverrideFont = WG.Chobby.Configuration:GetFont(2),
 		classname = "action_button",
@@ -134,10 +132,12 @@ local function CreateDownloadEntry(downloadData)
 		downloadDataName = Configuration.gameConfig.ShortenNameString(downloadDataName)
 	end
 	TextBox:New {
-		x = 15 + BUTTON_WIDTH*2,
-		y = 12,
-		right = 0,
-		height = 20,
+		x = 12,
+		y = 7,
+		right = ACTIONS_EDGE,
+		height = 23,
+		autoHeight = false,
+		tooltip = downloadData.name,
 		valign = 'center',
 		objectOverrideFont = WG.Chobby.Configuration:GetFont(2),
 		objectOverrideHintFont = WG.Chobby.Configuration:GetFont(2),
@@ -146,10 +146,11 @@ local function CreateDownloadEntry(downloadData)
 	}
 
 	local statusBox = TextBox:New {
-		x = STATUS_POSITION + 12,
-		y = 12,
-		right = 0,
+		x = 12,
+		y = 35,
+		right = ACTIONS_EDGE,
 		height = 20,
+		autoHeight = false,
 		valign = 'center',
 		objectOverrideFont = WG.Chobby.Configuration:GetFont(2),
 		objectOverrideHintFont = WG.Chobby.Configuration:GetFont(2),
@@ -179,7 +180,7 @@ local function CreateDownloadEntry(downloadData)
 			end
 		end
 
-		statusPriority = STATUS_PRIORITY[statusString] or 1
+		sortData[3] = STATUS_PRIORITY[statusString] or 1
 		statusBox:SetText(NAME_MAP[statusString] or "")
 
 		local buttons = BUTTON_MAP[statusString]
@@ -194,22 +195,22 @@ local function CreateDownloadEntry(downloadData)
 	local externalFunctions = {}
 
 	function externalFunctions.SetProgress(sizeCurrent, sizeTotal)
-		if sizeCurrent == 0 then
+		if sizeCurrent <= 0 or sizeTotal <= 0 then
 			return
 		end
 
 		if not progressBar then
 			progressBar = Progressbar:New {
-				x = STATUS_POSITION,
-				y = 2,
-				right = 2,
-				bottom = 2,
+				x = 12,
+				y = 33,
+				right = ACTIONS_EDGE,
+				height = 20,
 				value = 0,
 				parent = holder,
 			}
 		end
 		progressBar:SetCaption(string.format("%.1f", sizeCurrent) .. "/" .. string.format("%.1f", sizeTotal) .. " MB")
-		progressBar:SetValue(100*sizeCurrent/sizeTotal)
+		progressBar:SetValue(math.min(100, 100*sizeCurrent/sizeTotal))
 
 		UpdateStatus()
 	end
@@ -226,7 +227,6 @@ local function CreateDownloadEntry(downloadData)
 		UpdateStatus()
 
 		sortData[1] = (completionOrder or downloadData.priority) - downloadData.id/100000
-		sortData[3] = statusPriority
 
 		return sortData
 	end
@@ -294,12 +294,12 @@ local function InitializeControls(window)
 	}
 
 	local headings = {
-		{name = "Order", x = 5, width = 2*BUTTON_WIDTH + 7},
-		{name = "Name", x = 2*BUTTON_WIDTH + 12, width = STATUS_POSITION - 2*BUTTON_WIDTH - 9},
-		{name = "Status", x = STATUS_POSITION + 3, right = 5},
+		{name = "Order", x = 3, width = "31%"},
+		{name = "Name", x = "34%", width = "31%"},
+		{name = "Status", x = "68%", right = 3},
 	}
 
-	downloadList = WG.Chobby.SortableList(listHolder, headings, nil, nil, false)
+	downloadList = WG.Chobby.SortableList(listHolder, headings, 61, nil, false)
 
 	local function AddCurrentDownloads()
 		local queue, finished = WG.DownloadHandler.GetDownloadQueue()
@@ -355,7 +355,7 @@ local function InitializeControls(window)
 		for i = 1, #finished do
 			UpdateOrAddDownloadEntry(finished[i])
 		end
-		downloadList:UpdateOrder(items)
+		downloadList:UpdateOrder()
 	end
 
 	WG.DownloadHandler.AddListener("DownloadQueueUpdate", DownloadQueueUpdate)

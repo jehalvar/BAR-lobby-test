@@ -2,6 +2,8 @@
 
 Experimental Chobby client with a combined browser for independent BAR lobby servers. This is a community development fork, not an official BAR release.
 
+The current source includes a full Chobby UI refresh in native Lua and Chili. **Home** offers access to both multiplayer browsers, skirmishes, scenarios, and replays. The shared visual theme also applies to chat, downloads, settings and other lobby screens. Players can open the room browsers while signed out and use **Preview** to try the combined browser with sample rooms.
+
 ## What works in this first version
 
 The 0.2 development update improves the browser layout and audits server switching. It adds server editing/removal, a clearly labelled **Preview** with local sample rooms, stable list refreshes, connection-data information, and fixes for account/chat isolation. See the [audit findings and validation](docs/AUDIT.md).

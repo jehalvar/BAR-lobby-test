@@ -4,6 +4,7 @@ param(
     [switch]$CaptureTelemetry
 )
 $ErrorActionPreference = 'Stop'
+$utf8 = New-Object System.Text.UTF8Encoding($false)
 $sourceDirectory = (Resolve-Path -LiteralPath (Split-Path -Parent $PSScriptRoot)).Path
 $enginePath = (Resolve-Path -LiteralPath $Engine).Path
 $runtimeDirectory = [IO.Path]::GetFullPath($DataDirectory)
@@ -42,13 +43,12 @@ if (-not (Test-Path -LiteralPath $link)) {
 }
 $lobbyConfig = Join-Path $runtimeDirectory 'chobby_config.json'
 if (-not (Test-Path -LiteralPath $lobbyConfig)) {
-    @{server = @{address = 'server4.beyondallreason.info'; port = 8200; serverName = 'BAR'; protocol = 'spring'}; game = 'byar'} |
-        ConvertTo-Json -Depth 3 | Set-Content -LiteralPath $lobbyConfig -Encoding utf8
+    $initialConfig = @{server = @{address = 'server4.beyondallreason.info'; port = 8200; serverName = 'BAR'; protocol = 'spring'}; game = 'byar'}
+    [IO.File]::WriteAllText($lobbyConfig, ($initialConfig | ConvertTo-Json -Depth 3), $utf8)
 }
 $settingsFile = Join-Path $runtimeDirectory 'LuaMenu/Config/IGL_data.lua'
 if (-not (Test-Path -LiteralPath $settingsFile)) {
-    'return { ["Chili lobby"] = {autoLogin=false, firstLoginEver=false, rememberPassword=false, wantAuthenticateWithSteam=false} }' |
-        Set-Content -LiteralPath $settingsFile -Encoding utf8
+    [IO.File]::WriteAllText($settingsFile, 'return { ["Chili lobby"] = {autoLogin=false, firstLoginEver=false, rememberPassword=false, wantAuthenticateWithSteam=false} }', $utf8)
 }
 $engineConfig = Join-Path $runtimeDirectory 'springsettings.cfg'
 $baseLink = Join-Path $runtimeDirectory 'base'
@@ -64,10 +64,10 @@ if (-not (Test-Path -LiteralPath $fontsLink)) {
     throw "Existing fonts directory at $fontsLink does not point to this checkout. Choose another runtime directory."
 }
 if (-not (Test-Path -LiteralPath $engineConfig)) {
-    @('Fullscreen = 0', 'WindowBorderless = 0', 'XResolutionWindowed = 1280', 'YResolutionWindowed = 800',
+    $initialSettings = @('Fullscreen = 0', 'WindowBorderless = 0', 'XResolutionWindowed = 1280', 'YResolutionWindowed = 800',
       'LuaSocketEnabled = 1', 'TCPAllowConnect = *', 'UDPAllowConnect = *',
-      'FontFile = fonts/Poppins-Regular.otf', 'SmallFontFile = fonts/Poppins-Regular.otf') |
-        Set-Content -LiteralPath $engineConfig -Encoding utf8
+      'FontFile = fonts/Poppins-Regular.otf', 'SmallFontFile = fonts/Poppins-Regular.otf')
+    [IO.File]::WriteAllLines($engineConfig, $initialSettings, $utf8)
 }
 'Isolated BAR-lobby-test development runtime.' | Set-Content -LiteralPath $marker -Encoding utf8
 if ($CaptureTelemetry) {

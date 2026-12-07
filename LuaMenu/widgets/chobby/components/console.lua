@@ -14,6 +14,10 @@ function Console:init(channelName, sendMessageListener, noHistoryLoad, onResizeF
 	self.sentMessageIndex = 1
 
 	self.channelName = channelName
+	local showSend = channelName ~= nil and sendMessageListener ~= nil
+	local composerHeight = showSend and 34 or 25
+	local emojiInset = showSend and 72 or 2
+	local emojiWidth = showSend and 32 or 27
 
 	local onResize
 	if onResizeFunc then
@@ -32,7 +36,7 @@ function Console:init(channelName, sendMessageListener, noHistoryLoad, onResizeF
 		x = 0,
 		right = 2,
 		y = 0,
-		bottom = 35,
+		bottom = composerHeight + 10,
 		verticalSmartScroll = true,
 	}
 
@@ -77,21 +81,21 @@ function Console:init(channelName, sendMessageListener, noHistoryLoad, onResizeF
 	self.ebInputText = EditBox:New {
 		x = 0,
 		bottom = 7,
-		height = 25,
-		right = 31,
+		height = composerHeight,
+		right = emojiInset + emojiWidth + 3,
 		text = "",
 		objectOverrideFont = Configuration:GetFont(Configuration.chatFontSize, "console_" .. Configuration.chatFontSize, {font = "fonts/n019003l.pfb", shadow = true}, true),
 		objectOverrideHintFont = Configuration:GetHintFont(Configuration.chatFontSize, "console_" .. Configuration.chatFontSize, {font = "fonts/n019003l.pfb", shadow = true}, true),
-		--hint = i18n("type_here_to_chat"),
+		hint = showSend and i18n("type_here_to_chat") or nil,
 	}
 
 	self.emojiPicker = self:CreateEmojiPicker()
 	local emojiButtonImage = ChatEmojis and ChatEmojis.GetImageFile and ChatEmojis.GetImageFile("smile")
 	self.btnEmojiPicker = Button:New {
 		bottom = 7,
-		right = 2,
-		width = 27,
-		height = 25,
+		right = emojiInset,
+		width = emojiWidth,
+		height = composerHeight,
 		padding = {0, 0, 0, 0},
 		caption = emojiButtonImage and "" or ((ChatEmojis and ChatEmojis.aliases.smile) or ":)"),
 		tooltip = "Emoji",
@@ -104,8 +108,8 @@ function Console:init(channelName, sendMessageListener, noHistoryLoad, onResizeF
 	}
 	if emojiButtonImage then
 		Image:New {
-			x = 4,
-			y = 3,
+			x = math.floor((emojiWidth - 19) / 2),
+			y = math.floor((composerHeight - 19) / 2),
 			width = 19,
 			height = 19,
 			file = emojiButtonImage,
@@ -182,6 +186,17 @@ function Console:init(channelName, sendMessageListener, noHistoryLoad, onResizeF
 	}
 	self.emojiPicker:Hide()
 	self.btnEmojiPicker:BringToFront()
+	if showSend then
+		Button:New {
+			parent = self.panel, right = 2, bottom = 7, width = 64, height = composerHeight,
+			caption = i18n("send_message"), classname = "action_button",
+			objectOverrideFont = Configuration:GetFont(1),
+			OnClick = {function()
+				self:SendMessage()
+				screen0:FocusControl(self.ebInputText)
+			end},
+		}
+	end
 
 	if not noHistoryLoad then
 		self:LoadHistory(Configuration.lastLoginChatLength)
@@ -378,7 +393,7 @@ function Console:SendMessage()
 		if self.emojiPicker then
 			self.emojiPicker:Hide()
 		end
-		message = self.ebInputText.text
+		local message = self.ebInputText.text
 		-- Listener handles sending the message.
 		if self.listener then
 			self.listener(message)

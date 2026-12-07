@@ -3,6 +3,7 @@
 local checks, created, now, networkAttempts = 0, 0, 0, 0
 local controls, confirmation, active, primary, joins = {}, nil, nil, nil, {}
 local diagnosticsState, diagnosticsStarts, diagnosticsStops, diagnosticsError
+local viewWidth, viewHeight = 1280, 800
 -- Use Chobby's actual class system for sessions: plain Lua tables hide its
 -- garbage-collection-sensitive __tostring behavior.
 local LCS = dofile('libs/lcs/LCS.lua')
@@ -19,6 +20,8 @@ function methods:SetCaption(text) self.caption = text end
 function methods:SetEnabled(value) self.enabled = value end
 function methods:BringToFront() end
 function methods:UpdateLayout() end
+function methods:Invalidate() end
+function methods:SetPos(x, y, w, h) self.x, self.y, self.width, self.height = x, y, w, h end
 function methods:SetScrollPos(_, y) self.scrollPosY = y end
 function methods:Dispose()
     if self.disposed then return end
@@ -74,7 +77,7 @@ local function network()
 end
 Spring = {
     GetTimer = function() return now end, DiffTimers = function(a,b) return a-b end,
-    GetGameName = function() return '' end, GetWindowGeometry = function() return 1280,800 end,
+    GetGameName = function() return '' end, GetWindowGeometry = function() return viewWidth, viewHeight end,
     GetKeyCode = function(key) return key == 'tab' and 9 or 0 end,
 }
 VFS = {Include = function(path) return dofile(path) end}
@@ -198,14 +201,22 @@ check(networkAttempts == 0, 'Sample preview creates no live sessions')
 click(card('SolarGang BAR Server')); tick()
 check(not caption('Connect') and not caption('Edit'), 'Preview does not offer account or profile mutation controls')
 local roomCard = find(function(c)
-    return c.kind == 'Button' and c.parent.kind == 'ScrollPanel' and c.tooltip and c.tooltip:find('server.solargang.bar', 1, true)
-        and #c.children == 4
+    return c.kind == 'Button' and c.name and c.name:find('community_room_server.solargang.bar', 1, true)
 end)
 check(roomCard, 'Selected server filter shows sample rooms from that server')
 click(roomCard); tick()
+check(not roomCard.disposed and roomCard.communitySelected, 'Selecting a room keeps the list control and highlights it')
 local sampleJoin = caption('Sample room')
 check(sampleJoin and not sampleJoin.enabled, 'Sample room details cannot join a game')
 check(not click(sampleJoin) and #joins == 0 and networkAttempts == 0, 'Sample room action cannot invoke join or login')
+viewWidth, viewHeight = 800, 600
+tick()
+check(caption('Sample room') and not caption('Sample room').enabled, 'Compact layout preserves the selected room and its disabled join')
+viewWidth, viewHeight = 1280, 800
+tick()
+click(caption('Waiting only')); tick()
+check(caption('Waiting: on'), 'Waiting filter indicates when it is on')
+click(caption('Waiting: on')); tick()
 local search = find(function(c) return c.kind == 'EditBox' and c.hint == 'Search room, map or server' end)
 search:SetText('no-such-room-zzzz'); tick()
 check(textNode('No rooms match this view'), 'Search empty state explains how to adjust filters')

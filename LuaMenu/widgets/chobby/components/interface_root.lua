@@ -1,6 +1,12 @@
 function GetInterfaceRoot(optionsParent, mainWindowParent, fontFunction)
 
 	local externalFunctions = {}
+	local Theme = VFS.Include(LUA_DIRNAME .. 'widgets/chobby/utilities/community_theme.lua', nil, VFS.RAW_FIRST)
+	local MakeHomeDashboard = VFS.Include(LUA_DIRNAME .. 'widgets/chobby/components/home_dashboard.lua', nil, VFS.RAW_FIRST)
+	local colors = Theme.Colors
+	local function shellFont(size, tint)
+		return WG.Chobby.Configuration:GetFont(size, 'shell_' .. tint, {color = colors[tint]})
+	end
 
 	local globalKeyListener = false
 	local backgroundCloseListener = false
@@ -12,7 +18,7 @@ function GetInterfaceRoot(optionsParent, mainWindowParent, fontFunction)
 
 	local battleStatusWidth = 480
 	local panelButtonsWidth = "44.9%"
-	local panelButtonsHeight = 42
+	local panelButtonsHeight = 38
 	local statusWindowGapSmall = 44
 
 	local chatTabHolderHeight = 41
@@ -26,15 +32,15 @@ function GetInterfaceRoot(optionsParent, mainWindowParent, fontFunction)
 
 	local chatTabHolderRight = 0
 
-	local titleHeight = 125
-	local titleHeightSmall = 82
-	local titleWidth = 360
+	local titleHeight = 116
+	local titleHeightSmall = 92
+	local titleWidth = 312
 
 	-- Large title is 180x125
 	-- Small title is 140x82
 
-	local mainButtonsWidth = 180
-	local mainButtonsWidthSmall = 140
+	local mainButtonsWidth = 224
+	local mainButtonsWidthSmall = 184
 
 	local userStatusWidth = 351
 
@@ -94,7 +100,14 @@ function GetInterfaceRoot(optionsParent, mainWindowParent, fontFunction)
 		draggable = false,
 		padding = {0, 0, 0, 0},
 		children = {},
-		preserveChildrenOrder = true
+		preserveChildrenOrder = true,
+		drawcontrolv2 = true,
+		DrawControl = function(control)
+			gl.Texture(false)
+			gl.Color(colors.canvas[1], colors.canvas[2], colors.canvas[3], 0.96)
+			gl.Rect(0, 0, control.width, control.height)
+			gl.Color(1, 1, 1, 1)
+		end,
 	}
 	lobbyInterfaceHolder.drawTimer = Spring.GetTimer()
 	version_font = WG.Chobby.Configuration:GetFont(1)
@@ -109,10 +122,10 @@ function GetInterfaceRoot(optionsParent, mainWindowParent, fontFunction)
 	end
 
 	local label_version = Label:New {
-		y = "95%",
-		width = "20%",
-		height = "5%",
-		right = "2.25%",
+		bottom = 9,
+		width = "65%",
+		height = 18,
+		right = 20,
 		parent = lobbyInterfaceHolder,
 		objectOverrideFont = version_font,
 		caption =  "\255\185\185\185" .. "Game: " .. Configuration.gameConfig.ShortenNameString(Configuration:GetDefaultGameName()) .. "  Engine: " .. Configuration:GetTruncatedEngineVersion() .. "  "
@@ -162,22 +175,31 @@ function GetInterfaceRoot(optionsParent, mainWindowParent, fontFunction)
 		right = 0,
 		bottom = 0,
 		keepAspect = true,
+		color = {0, 0, 0, 0},
 		file = Configuration:GetHeadingImage(doublePanelMode),
+		tooltip = 'Return home',
 		OnClick = { function()
-			Spring.Echo("OpenURL: uncomment me in interface_root.lua")
-			-- Uncomment me to try it!
-			--Spring.OpenURL("https://gitter.im/Spring-Chobby/Chobby")
-			--Spring.OpenURL("/home/gajop")
+			if externalFunctions.OpenHome then externalFunctions.OpenHome() end
 		end},
 		parent = holder_heading,
+	}
+	local heading_title = Label:New {
+		parent = holder_heading, x = 20, y = 24, right = 12, height = 32,
+		caption = 'BEYOND ALL REASON', align = 'left', objectOverrideFont = shellFont(3, 'ink'),
+		HitTest = function() return false end,
+	}
+	Label:New {
+		parent = holder_heading, x = 20, y = 61, right = 12, height = 22,
+		caption = 'COMMUNITY LOBBY', align = 'left', objectOverrideFont = shellFont(1, 'accent'),
+		HitTest = function() return false end,
 	}
 
 	local cachingLabel 	= Label:New {
 		name = "cachingLabel",
-		x = "1.75%",
-		y = "95%",
-		width = "20%",
-		height = "5%",
+		x = 20,
+		bottom = 9,
+		width = "30%",
+		height = 18,
 		parent = lobbyInterfaceHolder,
 		objectOverrideFont = version_font,
 		caption = "Caching...",
@@ -349,7 +371,20 @@ function GetInterfaceRoot(optionsParent, mainWindowParent, fontFunction)
 		parent = mainWindow_buttonsHolder,
 		keepAspect = false,
 		color = {0.218, 0.23, 0.49, 0.0},
+		drawcontrolv2 = true,
+		DrawControl = Theme.Surface('panel'),
 	}
+	Label:New {
+		parent = buttonsHolder_buttons, x = 12, y = 8, right = 10, height = 22,
+		caption = 'PLAY', align = 'left', objectOverrideFont = shellFont(1, 'muted'),
+		HitTest = function() return false end,
+	}
+	local utilityHeading = Label:New {
+		parent = buttonsHolder_buttons, x = 12, y = 350, right = 10, height = 20,
+		caption = 'COMMUNITY & TOOLS', align = 'left', objectOverrideFont = shellFont(1, 'muted'),
+		HitTest = function() return false end,
+	}
+	utilityHeading:Hide()
 
 	local mainWindow_mainContent = Control:New {
 		x = mainButtonsWidth,
@@ -400,6 +435,8 @@ function GetInterfaceRoot(optionsParent, mainWindowParent, fontFunction)
 		caption = i18n("exit"),
 		objectOverrideFont = WG.Chobby.Configuration:GetFont(3),
 		parent = buttonsHolder_buttons,
+		drawcontrolv2 = true,
+		DrawControl = Theme.Button('chip'),
 		OnClick = {MakeExitPopup},
 	}
 
@@ -449,6 +486,8 @@ function GetInterfaceRoot(optionsParent, mainWindowParent, fontFunction)
 		parent = lobbyInterfaceHolder,
 		keepAspect = false,
 		color = {0, 0, 0, 0.0},
+		drawcontrolv2 = true,
+		DrawControl = Theme.Surface('panel'),
 	}
 
 	-----------------------------------
@@ -473,7 +512,7 @@ function GetInterfaceRoot(optionsParent, mainWindowParent, fontFunction)
 
 	local rightPanelTabs = {}
 	if not WG.Chobby.Configuration.gameConfig.disableCommunityWindow then
-		rightPanelTabs[#rightPanelTabs + 1] = {name = "welcome", control = WG.CommunityWindow.GetControl()}
+		rightPanelTabs[#rightPanelTabs + 1] = {name = "welcome", caption = "News", control = WG.CommunityWindow.GetControl()}
 	end
 	rightPanelTabs[#rightPanelTabs + 1] = {name = "chat", control = chatWindows.window}
 	rightPanelTabs[#rightPanelTabs + 1] = {name = "friends", control = WG.FriendWindow.GetControl()}
@@ -505,19 +544,30 @@ function GetInterfaceRoot(optionsParent, mainWindowParent, fontFunction)
 
 	local singleplayerConfig = Configuration.gameConfig.singleplayerConfig
 
-	local multiplayerentrycheck = function (ToggleShowFunc, obj, newTab)
-		WG.LoginWindowHandler.TryLoginMultiplayer()
-		ToggleShowFunc(obj, newTab)
+	local homeRoutes = {multiplayer = true, replays = true}
+	for _, entry in ipairs(singleplayerConfig) do
+		if not entry.devOnly or Configuration.devMode then homeRoutes[entry.name] = true end
 	end
+	local helpRoute = Configuration.gameConfig.helpSubmenuConfig[1].name
+	homeRoutes[helpRoute] = true
+	local homeDashboard = MakeHomeDashboard(Theme, {
+		routes = homeRoutes, helpRoute = helpRoute,
+		browse = function() if WG.MultiServerBrowser then WG.MultiServerBrowser.Open() end end,
+		openMain = function(name)
+			mainWindowHandler.OpenSubmenu(1)
+			mainWindowHandler.GetPanelHander(1).ActivateTabByName(name)
+		end,
+	})
 
 	-- Built up rather than written as one literal: the singleplayer tabs were indexed by hand,
 	-- so adding one meant editing here too, and devOnly needs checking somewhere Configuration
 	-- is available (the config files load before devMode is set).
 	local mainMenuTabs = {
+		{name = "community_home", caption = "Home", control = homeDashboard},
 		{
 			name = "multiplayer",
 			control = battleListWindow,
-			entryCheck = multiplayerentrycheck,
+			-- Browsing is available signed out; join/host/account controls own login.
 		},
 	}
 	for i = 1, #singleplayerConfig do
@@ -572,10 +622,11 @@ function GetInterfaceRoot(optionsParent, mainWindowParent, fontFunction)
 			displayPanel = rightPanel_window,
 			initialTabs = rightPanelTabs,
 			analyticsName = "lobby:panel",
+			navigationTheme = Theme,
 		}
 	)
 
-	mainWindowHandler = GetSubmenuHandler(buttonsHolder_buttons, mainContent_window, submenuWindow_mainContent, submenus, UpdateTitle)
+	mainWindowHandler = GetSubmenuHandler(buttonsHolder_buttons, mainContent_window, submenuWindow_mainContent, submenus, UpdateTitle, Theme)
 
 	--Spring.Utilities.TableEcho(buttonsHolder)
 
@@ -634,7 +685,9 @@ function GetInterfaceRoot(optionsParent, mainWindowParent, fontFunction)
 
 		if doublePanelMode then
 			battleStatusPanelHandler.Rescale(2, nil, statusButtonWidth)
-			RescaleMainWindow(3, 70, 50, buttonSpacingLarge)
+			RescaleMainWindow(2, 48, 40, 6)
+			rightPanelHandler.Rescale(1, panelButtonsHeight)
+			utilityHeading:Hide()
 
 			-- Make main buttons wider
 			mainWindow_mainContent:SetPos(mainButtonsWidth, 0)
@@ -693,9 +746,10 @@ function GetInterfaceRoot(optionsParent, mainWindowParent, fontFunction)
 			--submenus[1][1].button.captionAlign = -10
 			--ButtonUtilities.SetCaption(submenus[1][1].button, i18n("multiplayer_and_coop"))
 		else
-			rightPanelHandler.Rescale(2, 35, nil, nil, buttonSpacingSmall)
+			rightPanelHandler.Rescale(1, 28, nil, 3, 3)
 			battleStatusPanelHandler.Rescale(2, nil, statusButtonWidthSmall)
-			RescaleMainWindow(2, 35, 46, buttonSpacingSmall)
+			RescaleMainWindow(2, 32, 32, 3)
+			utilityHeading:Show()
 
 			-- Make main buttons thinner
 			mainWindow_mainContent:SetPos(mainButtonsWidthSmall, chatTabHolderHeight)
@@ -717,7 +771,7 @@ function GetInterfaceRoot(optionsParent, mainWindowParent, fontFunction)
 			status_panelButtons:RemoveChild(panelButtons_buttons)
 			buttonsHolder_buttons:AddChild(panelButtons_buttons)
 
-			panelButtons_buttons:SetPosRelative("0%","44%", "100%","50%")
+			panelButtons_buttons:SetPosRelative("0%", 350, "100%", #rightPanelTabs * 31)
 			--buttonsHolder_buttons:SetPosRelative("0%","0%", nil,"50%")
 
 			-- Make Main Window take up more space
@@ -752,29 +806,30 @@ function GetInterfaceRoot(optionsParent, mainWindowParent, fontFunction)
 
 		heading_image.file = Configuration:GetHeadingImage(doublePanelMode, mainWindowHandler.GetSubheadingName())
 		heading_image:Invalidate()
+		heading_title:SetCaption(doublePanelMode and 'BEYOND ALL REASON' or 'BAR')
 
 		UpdateChildLayout()
 	end
 
 	local function UpdatePadding(screenWidth, screenHeight)
-		local leftPad, rightPad, bottomPad, middlePad
+		local leftPad, rightPad, bottomPad, middlePad, leftButtonPad
 		if screenWidth < 1460 or (not doublePanelMode) then
-			leftButtonPad = 0
-			leftPad = 0
-			rightPad = 0
-			bottomPad = 0
-			middlePad = 0
+			leftButtonPad = 12
+			leftPad = 10
+			rightPad = 12
+			bottomPad = 32
+			middlePad = 8
 		elseif screenWidth < 1650 then
 			leftButtonPad = 20
 			leftPad = 5
 			rightPad = 15
-			bottomPad = 20
+			bottomPad = 32
 			middlePad = 10
 		else
 			leftButtonPad = 30
 			leftPad = 10
 			rightPad = 40
-			bottomPad = 40
+			bottomPad = 36
 			middlePad = 20
 		end
 
@@ -812,6 +867,15 @@ function GetInterfaceRoot(optionsParent, mainWindowParent, fontFunction)
 		mainWindow_mainContent:SetPos(contentOffset)
 		mainWindow_mainContent._relativeBounds.right = 0
 		mainWindow_mainContent:UpdateClientArea()
+		if not doublePanelMode then
+			-- Keep both navigation groups clear of the Exit button at shorter sizes.
+			local usableHeight = screenHeight - titleHeightSmall - (showTopBar and topBarHeight or 0) - 104
+			local compactHeight = math.max(24, math.min(32, math.floor((usableHeight - #rightPanelTabs * 31) / #mainMenuTabs) - 3))
+			RescaleMainWindow(2, compactHeight, 32, 3)
+			local utilityTop = 32 + #mainMenuTabs * (compactHeight + 3) + 20
+			panelButtons_buttons:SetPosRelative('0%', utilityTop, '100%', #rightPanelTabs * 31)
+			utilityHeading:SetPos(12, utilityTop - 22)
+		end
 	end
 
 	local function SetWideContentPlace(newWideContentPlace)
@@ -1050,6 +1114,13 @@ function GetInterfaceRoot(optionsParent, mainWindowParent, fontFunction)
 		mainWindowHandler.OpenSubmenu(MULTIPLAYER_INDEX, name)
 	end
 
+	function externalFunctions.OpenHome()
+		mainWindowHandler.OpenSubmenu(1, 'community_home')
+		if doublePanelMode and not Configuration.gameConfig.disableCommunityWindow then
+			rightPanelHandler.OpenTabByName('welcome')
+		end
+	end
+
 	function externalFunctions.OpenSingleplayerTabByName(name)
 		-- name = nil just opens the SP menu.
 		mainWindowHandler.SetBackAtMainMenu()
@@ -1275,11 +1346,11 @@ function GetInterfaceRoot(optionsParent, mainWindowParent, fontFunction)
 	-------------------------------------------------------------------
 	local screenWidth, screenHeight = Spring.GetViewSizes()
 
-	mainWindowHandler.OpenSubmenu(1)
+	mainWindowHandler.OpenSubmenu(1, 'community_home')
 
 	battleStatusPanelHandler.Rescale(2, 70)
-	rightPanelHandler.Rescale(2, 70)
-	RescaleMainWindow(3, 70, 50)
+	rightPanelHandler.Rescale(1, panelButtonsHeight)
+	RescaleMainWindow(2, 48, 40, 6)
 
 	externalFunctions.ViewResize(screenWidth, screenHeight)
 	UpdatePadding(screenWidth, screenHeight)

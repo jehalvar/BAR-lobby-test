@@ -2,7 +2,7 @@
 -- Local fixtures only. No sockets, credentials, or join actions.
 return function(profiles)
     local records = {}
-    local maps = {'Supreme Isthmus', 'Small Supreme Battlefield', 'Throne', 'All That Glitters'}
+    local maps = {'Supreme Isthmus v2.1', 'Supreme Strait v1.41', 'Throne V8', 'All That Glitters v3.0'}
     local titles = {'Relaxed team game - all welcome', 'Duel practice', 'Evening team battle', 'Learn together - newcomers welcome'}
     for i, p in ipairs(profiles) do
         local battles = {}

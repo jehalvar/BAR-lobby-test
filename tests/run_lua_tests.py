@@ -9,6 +9,15 @@ lua = LuaRuntime(unpack_returned_tuples=True)
 paths = list((ROOT / "LuaMenu/widgets/chobby/multiserver").glob("*.lua"))
 paths += [ROOT / path for path in (
     "LuaMenu/widgets/gui_multiserver_browser.lua",
+    "LuaMenu/widgets/gui_download_window.lua",
+    "LuaMenu/widgets/gui_community_window.lua",
+    "LuaMenu/widgets/chobby/utilities/community_theme.lua",
+    "LuaMenu/widgets/chobby/components/console.lua",
+    "LuaMenu/widgets/chobby/components/home_dashboard.lua",
+    "LuaMenu/widgets/chobby/components/submenu_handler.lua",
+    "LuaMenu/widgets/chobby/components/tab_panel_handler.lua",
+    "LuaMenu/widgets/chobby/i18n/chililobby.lua",
+    "LuaMenu/widgets/chili/skins/Armada Blues/skin.lua",
     "LuaMenu/configs/multiserver_defaults.lua",
     "LuaMenu/widgets/chobby/components/configuration.lua",
     "LuaMenu/widgets/chobby/components/login_window.lua",

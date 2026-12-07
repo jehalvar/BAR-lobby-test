@@ -1,4 +1,4 @@
-function GetSubmenuHandler(buttonWindow, panelWindow, submenuPanelWindow, submenus, titleUpdateFunction)
+function GetSubmenuHandler(buttonWindow, panelWindow, submenuPanelWindow, submenus, titleUpdateFunction, navigationTheme)
 
 	local externalFunctions = {}
 	local submenuPanelNames = {}
@@ -173,7 +173,8 @@ function GetSubmenuHandler(buttonWindow, panelWindow, submenuPanelWindow, submen
 			cleanupFunction     = newCleanupFunction,
 			fontSizeScale       = fontSizeScale,
 			titleUpdateFunction = SetTitle,
-			analyticsName       = "lobby:" .. submenus[index].name
+			analyticsName       = "lobby:" .. submenus[index].name,
+			navigationTheme     = navigationTheme,
 		}
 
 		local newPanelHandler = GetTabPanelHandler(submenus[index].name, conf)
@@ -228,6 +229,7 @@ function GetSubmenuHandler(buttonWindow, panelWindow, submenuPanelWindow, submen
 			analyticsName = submenus[i].analyticsName,
 			hideMyButtons = submenus[i].hideMyButtons,
 			startWithTabOpen = submenus[i].startWithTabOpen,
+			navigationTheme = navigationTheme,
 		}
 
 		local panelHandler = GetTabPanelHandler(submenus[i].name, conf)

@@ -20,6 +20,7 @@ end
 local IMG_LINK = LUA_DIRNAME .. "images/link.png"
 local IMG_MISSING = LUA_DIRNAME .. "images/minimapNotFound1.png"
 local IMG_BULLET = LUA_DIRNAME .. "images/bullet.png"
+local Theme = VFS.Include(LUA_DIRNAME .. 'widgets/chobby/utilities/community_theme.lua', nil, VFS.RAW_FIRST)
 
 local globalSizeMode = 2
 
@@ -98,6 +99,8 @@ local function AddLinkButton(scroll, name, tooltip, link, x, right, y, bottom)
 		caption = name,
 		tooltip = tooltip,
 		classname = "link_button",
+		drawcontrolv2 = true,
+		DrawControl = Theme.Button('secondary'),
 		OnClick = {
 			function ()
 				WG.BrowserHandler.OpenUrl(link)
@@ -105,16 +108,12 @@ local function AddLinkButton(scroll, name, tooltip, link, x, right, y, bottom)
 		},
 		OnResize = {
 			function(obj, xSize, ySize)
-				if globalSizeMode == 2 then
-					ButtonUtilities.SetFontSizeScale(obj, 5)
-				else
-					ButtonUtilities.SetFontSizeScale(obj, 2)
-				end
+				ButtonUtilities.SetFontSizeScale(obj, 1)
 			end
 		},
 		parent = scroll,
 	}
-	ButtonUtilities.SetFontSizeScale(button, 3)
+	ButtonUtilities.SetFontSizeScale(button, 1)
 end
 
 --------------------------------------------------------------------------------
@@ -220,8 +219,8 @@ local PULSE_TOTAL_CYCLES = 2
 local PULSE_MIN_ALPHA = 0.0
 local PULSE_MAX_ALPHA = 0.5
 local PULSE_QUARTER_PI = math.pi * 0.5
-local PULSE_BG_COLOR = {0.2, 0.4, 0.7}
-local PULSE_BORDER_COLOR = {0.1, 0.3, 0.6}
+local PULSE_BG_COLOR = {0.10, 0.29, 0.28}
+local PULSE_BORDER_COLOR = {0.41, 0.90, 0.72}
 
 local function UpdatePulse(backgroundControl, entryData, pulseStartTime)
 	if not backgroundControl or not backgroundControl.visible then
@@ -417,7 +416,7 @@ local function GetNewsEntry(parentHolder, index, headingSize, timeAsTooltip, top
 	local controls = {}
 
 	local newsFont= WG.Chobby.Configuration:GetFont(2)
-	local headerFont = WG.Chobby.Configuration:GetFont(7)
+	local headerFont = WG.Chobby.Configuration:GetFont(3)
 
 	local headFormat = headingFormats[headingSize]
 
@@ -428,6 +427,8 @@ local function GetNewsEntry(parentHolder, index, headingSize, timeAsTooltip, top
 		height = 500,
 		padding = {15,5,15,0},
 		parent = parentHolder,
+		drawcontrolv2 = true,
+		DrawControl = Theme.Surface('card'),
 	}
 
 	local externalFunctions = {}
@@ -966,21 +967,23 @@ local function InitializeControls(window)
 	local lobby = WG.LibLobby.lobby
 	local staticCommunityData = LoadStaticCommunityData()
 
-	local topWide     = GetScroll(window, 0, 0, 0, "30%", true) -- GetScroll(window, x, right, y, bottom, verticalScrollbar)
-	local leftCenter  = GetScroll(window, 0, 0, "70%", "0%", false, {0,0,0,0})
+	Label:New {parent = window, x = 16, y = 12, right = 16, height = 22,
+		caption = 'COMMUNITY', align = 'left', objectOverrideFont = Configuration:GetFont(1, 'community_kicker', {color = Theme.Colors.accent})}
+	Label:New {parent = window, x = 16, y = 39, right = 16, height = 32,
+		caption = 'News & updates', align = 'left', objectOverrideFont = Configuration:GetFont(3)}
+	local topWide = GetScroll(window, 4, 4, 80, 110, true)
+	local leftCenter = Control:New {parent = window, x = 12, right = 12, bottom = 12, height = 86, padding = {0,0,0,0}}
 	--local midCenter   = GetScroll(window, "33.4%", "33.4%", "40%", "1%", true)
 	--local rightCenter = GetScroll(window, "66.6%", 0, "40%", "1%", true)
 	--local lowerWide   = GetScroll(window, 0, 0, "69%", 0, true)
 	--local leftLower   = GetScroll(window, 0, "33.4%", "69%", 0, false)
 	--local rightLower  = GetScroll(window, "66.6%", 0, "69%", 0, false)
 
-	LeaveIntentionallyBlank(rightLower, "(reserved)")
-
 	-- Populate link panel
-	AddLinkButton(leftCenter, "Donate",   "Support the BAR Community Fund", "https://www.beyondallreason.info/donate-for-bar",0, 0, "75.5%", 0) --last
-	AddLinkButton(leftCenter, "Code of Conduct",  "Code of conduct and terms of use", "https://www.beyondallreason.info/code-of-conduct", 0, 0, "50.5%", "25.5%") --third
-	AddLinkButton(leftCenter, "Website", "Visit our website for more, opens https://www.beyondallreason.info/", "https://www.beyondallreason.info/",   0, 0, "25.5%", "50.5%") --second
-	AddLinkButton(leftCenter, "Join our Discord", "Opens a link to https://discord.gg/beyond-all-reason in your browser.", "https://discord.gg/beyond-all-reason", 0, 0, 0, "75.5%") --first
+	AddLinkButton(leftCenter, "Join Discord", "Opens the BAR Discord community in your browser.", "https://discord.gg/beyond-all-reason", 0, "51%", 0, "55%")
+	AddLinkButton(leftCenter, "Website", "Visit the BAR website.", "https://www.beyondallreason.info/", "51%", 0, 0, "55%")
+	AddLinkButton(leftCenter, "Code of Conduct", "Code of conduct and terms of use", "https://www.beyondallreason.info/code-of-conduct", 0, "51%", "55%", 0)
+	AddLinkButton(leftCenter, "Support BAR", "Support the BAR Community Fund", "https://www.beyondallreason.info/donate-for-bar", "51%", 0, "55%", 0)
 
 	-- News Handler
 	--[[
@@ -1098,7 +1101,8 @@ end
 
 local function DelayedInitialize()
 	--if WG.Chobby.Configuration.firstBattleStarted then -- Always show welcome panel
-		WG.Chobby.interfaceRoot.OpenRightPanelTab("welcome")
+		if WG.Chobby.interfaceRoot.OpenHome then WG.Chobby.interfaceRoot.OpenHome()
+		else WG.Chobby.interfaceRoot.OpenRightPanelTab("welcome") end
 		--Spring.Echo("Opened welcome panel")
 	--end
 end

@@ -4,11 +4,124 @@
 local skin = {
   info = {
     name    = "Armada Blues",
-    version = "0.5",
-    author  = "Moose",
+    version = "0.6",
+    author  = "Moose and BAR-lobby-test contributors",
     --depend = {"Evolved",},
   }
 }
+
+local palette = VFS.Include(LUA_DIRNAME .. "widgets/chobby/utilities/community_theme.lua", nil, VFS.RAW_FIRST).Colors
+local white = {1, 1, 1, 1}
+local selectedFill = {0.112, 0.235, 0.247, 1}
+local defaultFill = {0.099, 0.148, 0.195, 1}
+local mutedBorder = {0.125, 0.196, 0.240, 1}
+
+local function fillRect(color, x, y, right, bottom)
+  if color[4] <= 0 or right <= x or bottom <= y then return end
+  gl.Color(color)
+  gl.Rect(x, y, right, bottom)
+end
+
+local function flatFrame(width, height, fill, border)
+  gl.Texture(false)
+  if border[4] > 0 then
+    fillRect(border, 0, 0, width, math.min(1, height))
+    fillRect(border, 0, height - 1, width, height)
+    fillRect(border, 0, 1, math.min(1, width), height - 1)
+    fillRect(border, width - 1, 1, width, height - 1)
+    fillRect(fill, 1, 1, width - 1, height - 1)
+  else
+    fillRect(fill, 0, 0, width, height)
+  end
+  gl.Color(white)
+end
+
+local function controlFont(control)
+  if not control.state.enabled and control.hasDisabledFont then
+    return control.disabledFont
+  end
+  return control.font
+end
+
+local function drawFlatButton(control)
+  local state = control.state
+  local tint = control.backgroundColor
+  local border = palette.edge
+  local strength = 0.32
+
+  if not state.enabled then
+    tint, border, strength = palette.muted, mutedBorder, 0.12
+  elseif not control.suppressButtonReaction then
+    if state.pressed then
+      tint = control.pressBackgroundColor or tint
+      border = control.pressForegroundColor or palette.accent
+      strength = 0.16
+    elseif state.hovered or state.focused then
+      tint, border, strength = control.focusColor, palette.accent, 0.40
+    elseif control.selected or state.selected then
+      tint, border, strength = selectedFill, palette.accent, 0.75
+    end
+  end
+
+  -- Existing callers tint battle rows, ready buttons and other status controls.
+  local fill = mixColors(defaultFill, tint, strength)
+  fill[4] = control.backgroundColor[4]
+  if fill[4] == 0 then border = {0, 0, 0, 0} end
+  flatFrame(control.width, control.height, fill, border)
+  local font = controlFont(control)
+  if control.caption and control.caption ~= "" and font and not control.noFont then
+    font:Print(control.caption, control.width * 0.5 + (control.captionHorAlign or 0),
+      math.floor(control.height * 0.5 - font.size * 0.35) + (control.captionAlign or 0), "center", "linecenter")
+  end
+end
+
+local function drawFlatWindow(control)
+  local fill = control.backgroundColor
+  if control.color then fill = mulColors(fill, control.color) end
+  flatFrame(control.width, control.height, fill, control.borderColor)
+  local font = controlFont(control)
+  if control.caption and control.caption ~= "" and font and not control.noFont then
+    font:Print(control.caption, control.width * 0.5, 9, "center")
+  end
+end
+
+local function drawFlatPanel(control)
+  flatFrame(control.width, control.height, control.backgroundColor, control.borderColor)
+end
+
+local function drawFlatTab(control)
+  local state = control.state
+  local fill = control.backgroundColor
+  if state.pressed then
+    fill = palette.canvas
+  elseif state.selected then
+    fill = selectedFill
+  elseif state.hovered or state.focused then
+    fill = defaultFill
+  end
+  flatFrame(control.width, control.height, fill, mutedBorder)
+  if state.selected then
+    fillRect(palette.accent, 1, math.max(1, control.height - 3), control.width - 1, control.height - 1)
+    gl.Color(white)
+  end
+  local font = controlFont(control)
+  if control.caption and control.caption ~= "" and font and not control.noFont then
+    local x, y, width, height = unpack4(control.clientArea)
+    font:DrawInBox(control.caption, x, y, width, height, "center", "center")
+  end
+end
+
+local function drawFlatLine(control)
+  gl.Texture(false)
+  if control.style:find("^v") then
+    local x = math.floor(control.width * 0.5)
+    fillRect(control.borderColor, x, 0, x + 1, control.height)
+  else
+    local y = math.floor(control.height * 0.5)
+    fillRect(control.borderColor, 0, y, control.width, y + 1)
+  end
+  gl.Color(white)
+end
 
 --//=============================================================================
 --//
@@ -628,6 +741,61 @@ skin.tabbaritem = {
 
 skin.control = skin.general
 
+-- Keep the original skins' metrics and native drawing for editable text and
+-- image-backed affordances. Repaint only the common rectangular surfaces.
+skin.general.focusColor = palette.accent
+skin.general.borderColor = palette.edge
+skin.general.font.font = "fonts/Poppins-Regular.otf"
+skin.general.font.color = palette.ink
+
+for _, class in ipairs({"button", "button_small", "option_button", "link_button", "button_simple", "battle_default_button"}) do
+  skin[class].backgroundColor = defaultFill
+  skin[class].focusColor = palette.accent
+  skin[class].DrawControl = drawFlatButton
+end
+
+for _, class in ipairs({"action_button", "positive_button", "negative_button", "ready_button"}) do
+  local negative = class == "negative_button"
+  skin[class].backgroundColor = negative and palette.danger or palette.accent
+  skin[class].focusColor = negative and palette.danger or palette.mint
+  skin[class].DrawControl = drawFlatButton
+end
+
+for _, class in ipairs({"window", "main_window", "main_window_small", "overlay_window"}) do
+  skin[class].backgroundColor = {0.045, 0.068, 0.098, class == "overlay_window" and 0.92 or 0.97}
+  skin[class].borderColor = palette.edge
+  skin[class].DrawControl = drawFlatWindow
+end
+
+for _, class in ipairs({"panel", "panel_light", "overlay_panel", "party_wrapper"}) do
+  skin[class].backgroundColor = class == "panel_light" and defaultFill or palette.panel
+  skin[class].borderColor = mutedBorder
+  skin[class].DrawControl = drawFlatPanel
+end
+
+skin.editbox.backgroundColor = {0.18, 0.26, 0.34, 0.82}
+skin.editbox.focusColor = palette.accent
+skin.editbox.borderColor = palette.edge
+skin.editbox.cursorColor = palette.mint
+skin.editbox.selectionColor = {0.413, 0.900, 0.722, 0.26}
+for _, class in ipairs({"editbox", "textbox"}) do
+  skin[class].hintFont.font = skin.general.font.font
+  skin[class].hintFont.color = palette.muted
+end
+
+skin.scrollpanel.backgroundColor = {0.14, 0.21, 0.29, 0.78}
+skin.scrollpanel.borderColor = mutedBorder
+skin.scrollpanel.KnobColorSelected = palette.accent
+skin.scrollpanel_borderless.KnobColorSelected = palette.accent
+skin.progressbar.color = palette.accent
+skin.progressbar.backgroundColor = palette.canvas
+skin.imagelistview.colorBK_selected = selectedFill
+skin.line.DrawControl = drawFlatLine
+skin.line.borderColor = mutedBorder
+skin.lineStandOut.DrawControl = drawFlatLine
+skin.lineStandOut.borderColor = palette.danger
+skin.tabbaritem.backgroundColor = palette.panel
+skin.tabbaritem.DrawControl = drawFlatTab
 
 --//=============================================================================
 --//

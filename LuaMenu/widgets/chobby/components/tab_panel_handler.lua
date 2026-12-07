@@ -15,6 +15,12 @@ function GetTabPanelHandler(name, conf)
 	local analyticsName       = conf.analyticsName
 	local hideMyButtons       = conf.hideMyButtons
 	local startWithTabOpen    = conf.startWithTabOpen
+	local navigationTheme    = conf.navigationTheme
+	local drawNavigation, drawSelectedNavigation
+	if navigationTheme then
+		drawNavigation = navigationTheme.Button('chip')
+		drawSelectedNavigation = navigationTheme.Button('selected')
+	end
 
 	local externalFunctions = {}
 
@@ -109,6 +115,17 @@ function GetTabPanelHandler(name, conf)
 
 		ButtonUtilities.SetButtonSelected(obj)
 		return true
+	end
+
+	local function ActivateTab(obj, tab)
+		if tab.entryCheck then
+			if tab.entryCheckBootMode then
+				tab.entryCheck()
+				return ToggleShow(obj, tab)
+			end
+			return tab.entryCheck(ToggleShow, obj, tab)
+		end
+		return ToggleShow(obj, tab)
 	end
 
 	local function SetButtonPositionAndSize(index)
@@ -295,6 +312,13 @@ function GetTabPanelHandler(name, conf)
 		end
 	end
 
+	-- Dashboard shortcuts use the same entry checks as an actual navigation click.
+	function externalFunctions.ActivateTabByName(tabName)
+		for i = 1, #tabs do
+			if tabs[i].name == tabName then return ActivateTab(tabs[i].button, tabs[i]) end
+		end
+	end
+
 	function externalFunctions.GetTabByName(tabName)
 		for i = 1, #tabs do
 			if tabs[i].name == tabName then
@@ -423,6 +447,11 @@ function GetTabPanelHandler(name, conf)
 				padding = {0,0,0,0},
 				caption = humanName,
 				objectOverrideFont = WG.Chobby and WG.Chobby.Configuration and WG.Chobby.Configuration:GetFont(fontSizeScale),
+				drawcontrolv2 = navigationTheme and true or nil,
+				captionAlign = navigationTheme and (tabsVertical and 'left' or 'center') or nil,
+				DrawControl = navigationTheme and function(control)
+					if control.selected then drawSelectedNavigation(control) else drawNavigation(control) end
+				end or nil,
 			}
 		end
 
@@ -433,16 +462,7 @@ function GetTabPanelHandler(name, conf)
 
 		button.OnClick = button.OnClick or {}
 		button.OnClick[#button.OnClick + 1] = function(obj)
-			if newTab.entryCheck then
-				if newTab.entryCheckBootMode then
-					newTab.entryCheck()
-					ToggleShow(obj, newTab)
-				else
-					newTab.entryCheck(ToggleShow, obj, newTab)
-				end
-			else
-				ToggleShow(obj, newTab)
-			end
+			ActivateTab(obj, newTab)
 		end
 
 		if submenuData then
@@ -474,6 +494,7 @@ function GetTabPanelHandler(name, conf)
 				analyticsName = (analyticsName and (analyticsName .. ":" .. name)) or nil,
 				hideMyButtons = submenuData.hideMyButtons,
 				startWithTabOpen = submenuData.startWithTabOpen,
+				navigationTheme = navigationTheme,
 			}
 
 			local panelHandler = GetTabPanelHandler(name, subConfg)
@@ -617,7 +638,7 @@ function GetTabPanelHandler(name, conf)
 	for i = 1, #initialTabs do
 		externalFunctions.AddTab(
 			initialTabs[i].name,
-			i18n(initialTabs[i].name),
+			initialTabs[i].caption or i18n(initialTabs[i].name),
 			initialTabs[i].control,
 			nil, nil, nil,
 			initialTabs[i].entryCheck,

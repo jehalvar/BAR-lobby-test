@@ -2,6 +2,8 @@ LoginWindow = LCS.class{}
 
 include "LuaMenu/widgets/chobby/utilities/word_library.lua"
 
+local CommunityTheme = VFS.Include(LUA_DIRNAME .. 'widgets/chobby/utilities/community_theme.lua', nil, VFS.RAW_FIRST)
+
 --TODO: make this a util function, maybe even add this support to chili as a whole?
 function createTabGroup(ctrls, visibleFunc)
 	for i = 1, #ctrls do
@@ -63,6 +65,8 @@ function LoginWindow:init(failFunction, cancelText, windowClassname, params)
 	self.emailRequired = (params and params.emailRequired) or false
 	local defaultWindowHeight = (params and params.windowHeight) or (self.emailRequired and 800) or 800
 	self.windowHeight = math.min(defaultWindowHeight, math.max(740, wh - 20))
+	local loginHeight = 550
+	local visibleHeight = math.min(Configuration.firstLoginEver and self.windowHeight or loginHeight, wh - 20)
 	self.loginAfterRegister = (params and params.loginAfterRegister) or false
 
 	local registerChildren = {}
@@ -70,6 +74,7 @@ function LoginWindow:init(failFunction, cancelText, windowClassname, params)
 	local recoverChildren = {}
 
 	local loginChildren = {}
+	local accountInset = 22
 
 
 	self.ResetText = function()
@@ -86,15 +91,29 @@ function LoginWindow:init(failFunction, cancelText, windowClassname, params)
 		self.window = nil
 	end
 
-	self.lblLoginInstructions = Label:New {
-		x = 15,
-		width = 170,
-		y = 14,
-		height = 35,
-		caption = i18n("login_long"),
-		objectOverrideFont = WG.Chobby.Configuration:GetFont(3),
+	local accountHeader = Panel:New {
+		x = accountInset, right = accountInset, y = 16, height = 72,
+		padding = {0, 0, 0, 0}, noFont = true, drawcontrolv2 = true,
+		DrawControl = CommunityTheme.Surface('banner'),
 	}
-	loginChildren[#loginChildren+1] = self.lblLoginInstructions
+	loginChildren[#loginChildren+1] = accountHeader
+	self.lblLoginInstructions = Label:New {
+		parent = accountHeader,
+		x = 14,
+		width = '90%',
+		y = 11,
+		height = 25,
+		caption = i18n("login_long"),
+		objectOverrideFont = WG.Chobby.Configuration:GetFont(23, 'community_login_heading',
+			{font = 'fonts/Poppins-Medium.otf', color = CommunityTheme.Colors.ink}, true),
+	}
+	local endpoint = tostring(Configuration:GetServerAddress()):gsub('\255...', ''):gsub('[%c]', '')
+	Label:New {
+		parent = accountHeader, x = 14, right = 14, y = 43, height = 22, autosize = false,
+		caption = endpoint .. ':' .. Configuration:GetServerPort(),
+		objectOverrideFont = WG.Chobby.Configuration:GetFont(12, 'community_login_endpoint',
+			{color = CommunityTheme.Colors.mint}, true),
+	}
 
 	self.lblRegisterInstructions = Label:New {
 		x = 15,
@@ -107,10 +126,10 @@ function LoginWindow:init(failFunction, cancelText, windowClassname, params)
 	registerChildren[#registerChildren + 1] = self.lblRegisterInstructions
 
 	self.txtUsername = TextBox:New {
-		x = 15,
-		width = 170,
-		y = 60,
-		height = 35,
+		x = accountInset,
+		right = accountInset,
+		y = 108,
+		height = 22,
 		text = i18n("username") .. ":",
 		objectOverrideFont = WG.Chobby.Configuration:GetFont(3),
 		objectOverrideHintFont = WG.Chobby.Configuration:GetFont(11),
@@ -118,10 +137,10 @@ function LoginWindow:init(failFunction, cancelText, windowClassname, params)
 	loginChildren[#loginChildren+1] = self.txtUsername
 
 	self.ebUsername = EditBox:New {
-		x = 135,
-		width = 200,
-		y = 51,
-		height = 35,
+		x = accountInset,
+		right = accountInset,
+		y = 135,
+		height = 40,
 		hint = i18n("enter_username"),
 		text = Configuration.userName or Configuration.suggestedNameFromSteam or "",
 		objectOverrideFont = WG.Chobby.Configuration:GetFont(3),
@@ -130,10 +149,10 @@ function LoginWindow:init(failFunction, cancelText, windowClassname, params)
 	loginChildren[#loginChildren+1] = self.ebUsername
 
 	self.txtPassword = TextBox:New {
-		x = 15,
-		width = 170,
-		y = 100,
-		height = 35,
+		x = accountInset,
+		right = accountInset,
+		y = 191,
+		height = 22,
 		text = i18n("password") .. ":",
 		objectOverrideFont = WG.Chobby.Configuration:GetFont(3),
 		objectOverrideHintFont = WG.Chobby.Configuration:GetFont(11),
@@ -142,10 +161,10 @@ function LoginWindow:init(failFunction, cancelText, windowClassname, params)
 
 
 	self.ebPassword = EditBox:New {
-		x = 135,
-		width = 200,
-		y = 91,
-		height = 35,
+		x = accountInset,
+		right = accountInset,
+		y = 218,
+		height = 40,
 		text = Configuration.password or "",
 		passwordInput = true,
 		hint = i18n("enter_password"),
@@ -360,11 +379,11 @@ function LoginWindow:init(failFunction, cancelText, windowClassname, params)
 	end
 
 	self.cbAutoLogin = Checkbox:New {
-		x = 15,
+		x = accountInset,
 		width = 215,
-		y = self.windowHeight - 180,
+		y = 316,
 		height = 35,
-		boxalign = "right",
+		boxalign = "left",
 		boxsize = 15,
 		caption = i18n("autoLogin"),
 		checked = Configuration.autoLogin,
@@ -392,11 +411,11 @@ function LoginWindow:init(failFunction, cancelText, windowClassname, params)
 	registerChildren[#registerChildren + 1] = self.cbAutoLoginRegister
 
 	self.cbRememberPassword = Checkbox:New {
-		x = 15,
+		x = accountInset,
 		width = 215,
-		y = self.windowHeight - 215,
+		y = 278,
 		height = 35,
-		boxalign = "right",
+		boxalign = "left",
 		boxsize = 15,
 		caption = i18n("rememberPassword"),
 		checked = Configuration.rememberPassword,
@@ -424,10 +443,11 @@ function LoginWindow:init(failFunction, cancelText, windowClassname, params)
 	registerChildren[#registerChildren + 1] = self.cbRememberPasswordRegister
 
 	self.txtError = TextBox:New {
-		x = 15,
-		right = 15,
-		y = 140, --self.windowHeight - 400,
-		height = 400,
+		x = accountInset,
+		right = accountInset,
+		y = 365,
+		height = 77,
+		autoHeight = false,
 		text = "",
 		objectOverrideFont = WG.Chobby.Configuration:GetFont(3),
 		objectOverrideHintFont = WG.Chobby.Configuration:GetFont(11),
@@ -468,8 +488,8 @@ function LoginWindow:init(failFunction, cancelText, windowClassname, params)
 	self.btnLogin = Button:New {
 		right = 140,
 		width = 130,
-		y = self.windowHeight - 143,
-		height = 70,
+		y = loginHeight - 88,
+		height = 44,
 		caption = i18n("login_verb"),
 		objectOverrideFont = WG.Chobby.Configuration:GetFont(3),
 		classname = "action_button",
@@ -523,8 +543,8 @@ function LoginWindow:init(failFunction, cancelText, windowClassname, params)
 	self.btnCancel = Button:New {
 		right = 2,
 		width = 130,
-		y = self.windowHeight - 143,
-		height = 70,
+		y = Configuration.firstLoginEver and self.windowHeight - 143 or loginHeight - 88,
+		height = Configuration.firstLoginEver and 70 or 44,
 		caption = i18n(cancelText or "cancel"),
 		objectOverrideFont = WG.Chobby.Configuration:GetFont(3),
 		classname = "negative_button",
@@ -823,9 +843,9 @@ function LoginWindow:init(failFunction, cancelText, windowClassname, params)
 
 	self.window = Window:New {
 		x = math.floor(math.max(0, (ww - width) / 2)),
-		y = math.floor(math.max(0,(wh - self.windowHeight) / 2)),
+		y = math.floor((wh - visibleHeight) / 2),
 		width = width,
-		height = self.windowHeight,
+		height = visibleHeight,
 		caption = "",
 		noFont = true,
 		resizable = false,
@@ -850,7 +870,7 @@ function LoginWindow:init(failFunction, cancelText, windowClassname, params)
 		right = 0,
 		y = 0,
 		minTabWidth = width/3 - 20,
-		bottom = 0,
+		height = (Configuration.firstLoginEver and self.windowHeight or loginHeight) - 48,
 		padding = {0, 0, 0, 0},
 		tabs = {
 			[1] = { name = "login", caption = i18n("login"), children = loginChildren, objectOverrideFont = WG.Chobby.Configuration:GetFont(2)},
@@ -860,6 +880,15 @@ function LoginWindow:init(failFunction, cancelText, windowClassname, params)
 		},
 		OnTabChange = {
 			function(obj, name)
+				local loginTab = name == "login"
+				local contentHeight = loginTab and loginHeight or self.windowHeight
+				local _, viewHeight = Spring.GetWindowGeometry()
+				local height = math.min(contentHeight, viewHeight - 20)
+				self.window:SetPos(nil, math.floor((viewHeight - height) / 2), nil, height)
+				self.tabPanel:SetPos(nil, nil, nil, contentHeight - 48)
+				self.btnCancel:SetPos(nil, loginTab and loginHeight - 88 or self.windowHeight - 143, nil, loginTab and 44 or 70)
+				self.contentsPanel:UpdateLayout()
+				self.contentsPanel:SetScrollPos(0, 0, false, true)
 				if name == "register" and not Configuration.firstLoginEver then
 					WG.Chobby.InformationPopup(i18n("register_extra"), {width = 840, height = 550})
 				end
@@ -881,18 +910,13 @@ function LoginWindow:init(failFunction, cancelText, windowClassname, params)
 		}
 	}
 
-	-- Prompt user to register account if their account has not been registered.
-	if Configuration.firstLoginEver then
-		self.tabPanel.tabBar:Select("register")
-	end
-
 	self.contentsPanel = ScrollPanel:New {
 		x = 5,
 		right = 5,
 		y = 30,
 		bottom = 4,
 		horizontalScrollbar = false,
-		verticalScrollbar = false,
+		verticalScrollbar = true,
 		children = {
 			self.tabPanel,
 			self.btnCancel
@@ -901,6 +925,9 @@ function LoginWindow:init(failFunction, cancelText, windowClassname, params)
 
 	self.window:AddChild(self.tabBarHolder)
 	self.window:AddChild(self.contentsPanel)
+	if Configuration.firstLoginEver then
+		self.tabPanel.tabBar:Select("register")
+	end
 
 	self.window:BringToFront()
 

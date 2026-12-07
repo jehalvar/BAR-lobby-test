@@ -21,6 +21,54 @@ local FILTER_LIST_GAP = 4
 local FILTER_COMBO_WIDTH = 85
 local FILTER_BOX_SIZE = 20
 local FILTER_ROW_HEIGHT = FILTER_BOX_SIZE + 12
+local HEADER_PADDING = 12
+local HEADER_GAP = 10
+local HEADER_CONTROL_HEIGHT = 38
+
+function BattleListWindow:LayoutHeader()
+	if not self.window or self.window.disposed or not self.browseServers or not self.searchbar then return end
+	local width = self.window.clientWidth
+	if not width or width <= 0 then return end
+	local pad, gap, height = HEADER_PADDING, HEADER_GAP, HEADER_CONTROL_HEIGHT
+	local browseWidth = math.max(210, myFont2:GetTextWidth(self.browseServers.caption) + 32)
+	local hostWidth = self.btnNewBattle and math.max(150, myFont2:GetTextWidth(self.btnNewBattle.caption) + 32) or 0
+	local closeWidth = self.btnClose and math.max(80, myFont3:GetTextWidth(self.btnClose.caption) + 24) or 0
+	local titleWidth = myFont3:GetTextWidth(self.headingCaption) + 12
+	local toolbarY = 54
+	if self.btnClose then self.btnClose:SetPos(width - pad - closeWidth, 8, closeWidth, height) end
+
+	if width >= math.max(740, titleWidth + browseWidth + closeWidth + 4 * pad) then
+		-- The primary discovery action sits beside the page heading. Hosting
+		-- and search have a dedicated row, so neither crowds the close button.
+		local browseX = width - pad - closeWidth - gap - browseWidth
+		self.lblTitle:SetPos(pad, 13, browseX - pad - gap, 28)
+		self.browseServers:SetPos(browseX, 8, browseWidth, height)
+		local searchX = pad
+		if self.btnNewBattle then
+			self.btnNewBattle:SetPos(pad, toolbarY, hostWidth, height)
+			searchX = pad + hostWidth + gap
+		end
+		self.searchbar:SetPos(searchX, toolbarY, math.max(1, width - searchX - pad), height)
+	else
+		-- Smaller windows keep a full-width search box below the actions.
+		self.lblTitle:SetPos(pad, 13, math.max(1, width - 2 * pad - closeWidth - gap), 28)
+		if self.btnNewBattle and width >= browseWidth + hostWidth + 2 * pad + gap then
+			self.browseServers:SetPos(pad, toolbarY, browseWidth, height)
+			self.btnNewBattle:SetPos(pad + browseWidth + gap, toolbarY, width - 2 * pad - browseWidth - gap, height)
+		else
+			self.browseServers:SetPos(pad, toolbarY, math.max(1, width - 2 * pad), height)
+			if self.btnNewBattle then
+				toolbarY = toolbarY + height + gap
+				self.btnNewBattle:SetPos(pad, toolbarY, math.max(1, width - 2 * pad), height)
+			end
+		end
+		toolbarY = toolbarY + height + gap
+		self.searchbar:SetPos(pad, toolbarY, math.max(1, width - 2 * pad), height)
+	end
+	self.lblTitle:SetCaption(StringUtilities.GetTruncatedStringWithDotDot(self.headingCaption, myFont3, self.lblTitle.width))
+	-- SetPosRelative retains the bottom anchor used by the wrapping filters.
+	self.listPanel:SetPosRelative(nil, toolbarY + height + 12)
+end
 
 function BattleListWindow:MeasureFilterItemWidth(item, font)
 	if item.items then
@@ -37,7 +85,7 @@ function BattleListWindow:MeasureFilterItemWidth(item, font)
 end
 
 function BattleListWindow:LayoutFilterBar()
-	if not self.filterBar or not self.filterLabel or not self.filterItems then
+	if not self.window or self.window.disposed or not self.filterBar or not self.filterLabel or not self.filterItems then
 		return
 	end
 	if self._layoutFilterBarRunning then
@@ -55,7 +103,7 @@ function BattleListWindow:LayoutFilterBar()
 	local labelWidth = font:GetTextWidth(self.filterLabel.caption) + FILTER_ITEM_GAP
 	local availableWidth = math.max(0, barWidth - labelWidth)
 
-	-- Pack into rows using the minimum gap, then space each row evenly.
+	-- Keep related filters together, wrapping instead of stretching them apart.
 	local rows = {}
 	local currentRow = {items = {}, widths = {}, totalWidth = 0}
 	for i = 1, #self.filterItems do
@@ -84,9 +132,6 @@ function BattleListWindow:LayoutFilterBar()
 		local y = FILTER_BAR_PADDING_TOP + (rowIndex - 1) * FILTER_ROW_HEIGHT
 		local x = labelWidth
 		local gap = FILTER_ITEM_GAP
-		if n > 1 then
-			gap = math.max(0, (availableWidth - row.totalWidth) / (n - 1))
-		end
 
 		for itemIndex = 1, n do
 			local itemWidth = row.widths[itemIndex]
@@ -115,12 +160,13 @@ function BattleListWindow:init(parent)
 
 	self:super("init", parent, "Play or watch a game", true, nil, nil, nil, 34)
 	self.name = "BattleListWindow"
-	self.lblTitle:SetVisibility(false)
-	Button:New {
-		x = 20, y = 7, width = 220, height = 45,
+	self.headingCaption = self.lblTitle.caption
+	self.browseServers = Button:New {
+		x = 20, y = 7, width = 220, height = HEADER_CONTROL_HEIGHT,
 		caption = "Browse all servers",
-		objectOverrideFont = myFont3,
-		classname = "option_button",
+		tooltip = "Find games across your connected servers, or add a community server.",
+		objectOverrideFont = myFont2,
+		classname = "action_button",
 		parent = self.window,
 		OnClick = {function()
 			if WG.MultiServerBrowser then WG.MultiServerBrowser.Open() end
@@ -128,13 +174,14 @@ function BattleListWindow:init(parent)
 	}
 
 	self.searchbar = EditBox:New{
-		x = 418,
-		y = 11,
-		right = 100,
+		x = 182,
+		y = 54,
+		right = 12,
 		width = 300,
-		height = 37,
+		height = HEADER_CONTROL_HEIGHT,
 		hint = i18n("searchbar_hint"),
-		text = "",
+		text = Configuration.gameConfig.battleListOnlyShow or "",
+		tooltip = i18n("searchbar_hint"),
 		objectOverrideFont = myFont3,
 		objectOverrideHintFont = myHintFont,
 		parent = self.window,
@@ -150,12 +197,12 @@ function BattleListWindow:init(parent)
 
 	if not Configuration.gameConfig.disableBattleListHostButton then
 		self.btnNewBattle = Button:New {
-			x = 250,
-			y = 7,
+			x = 12,
+			y = 54,
 			width = 160,
-			height = 45,
+			height = HEADER_CONTROL_HEIGHT,
 			caption = i18n("open_mp_game"),
-			objectOverrideFont = myFont3,
+			objectOverrideFont = myFont2,
 			classname = "option_button",
 			parent = self.window,
 			OnClick = {
@@ -168,9 +215,9 @@ function BattleListWindow:init(parent)
 
 	self.infoPanel = Panel:New {
 		classname = "overlay_window",
-		x = "15%",
+		x = "6%",
 		y = "40%",
-		right = "15%",
+		right = "6%",
 		bottom = "40%",
 		parent = self.window,
 	}
@@ -202,13 +249,13 @@ function BattleListWindow:init(parent)
 		},
 	}
 
-	self.window.OnResize = {
-		function ()
-			WG.Delay(function ()
-				self:LayoutFilterBar()
-			end, 0)
-		end
-	}
+	self.window.OnResize = self.window.OnResize or {}
+	table.insert(self.window.OnResize, function ()
+		WG.Delay(function ()
+			self:LayoutHeader()
+			self:LayoutFilterBar()
+		end, 0)
+	end)
 
 	self.filterLabel = Label:New {
 		x = 0,
@@ -353,6 +400,7 @@ function BattleListWindow:init(parent)
 	-- Delay required as Configuration:GetConfigData (where these values are set) runs after this is initialised.
 
 	WG.Delay(function ()
+		self:LayoutHeader()
 		self:LayoutFilterBar()
 	end, 0)
 
@@ -418,6 +466,7 @@ function BattleListWindow:init(parent)
 
 	self.onUiScaleChange = function ()
 		WG.Delay(function ()
+			self:LayoutHeader()
 			self:LayoutFilterBar()
 		end, 0)
 	end
@@ -556,9 +605,11 @@ function BattleListWindow:UpdateInfoPanel()
 		self.infoPanel:SetVisibility(true)
 		self.infoPanel:BringToFront()
 		if lobby.status == "connected" then 
-			self.infoLabel:SetCaption("No battle rooms found, report this to us on Discord!\nIf the server was just restarted,\nthen wait a few minutes.")
+			self.infoLabel:SetCaption("No rooms available on this server yet.\nTry Browse all servers" .. (self.btnNewBattle and ", or host a game." or " to find a game."))
+		elseif lobby.status == "connecting" then
+			self.infoLabel:SetCaption("Connecting to the lobby server...\nUse Browse all servers to explore other servers.")
 		else
-			self.infoLabel:SetCaption("You are not connected to the server.\nPlease wait 30 seconds while we automatically reconnect you.")
+			self.infoLabel:SetCaption("Not connected to a lobby server.\nUse Account to sign in, or choose a server\nwith Browse all servers.")
 		end
 
 		return
@@ -569,14 +620,14 @@ function BattleListWindow:UpdateInfoPanel()
 		if not firstPanel.inFilter then
 			self.infoPanel:SetVisibility(true)
 			self.infoPanel:BringToFront()
-			self.infoLabel:SetCaption("No games matching filter criteria.")
+			self.infoLabel:SetCaption("No rooms match your filters.\nTry clearing the search or changing the filters below.")
 			return
 		end
 	else
 		-- Must have hidden games
 		self.infoPanel:SetVisibility(true)
 		self.infoPanel:BringToFront()
-		self.infoLabel:SetCaption("No games matching default filters.\nYou need to update your game!")
+		self.infoLabel:SetCaption("No rooms match the current game and filter settings.\nCheck your filters and available game updates.")
 		return
 	end
 
