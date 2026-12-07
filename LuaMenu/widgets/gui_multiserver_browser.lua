@@ -11,10 +11,12 @@ local Preview = VFS.Include(PATH .. 'preview.lua', nil, VFS.RAW_FIRST)
 local Theme = VFS.Include(LUA_DIRNAME .. 'widgets/chobby/utilities/community_theme.lua', nil, VFS.RAW_FIRST)
 local C = Theme.Colors
 local manager, window, form, serverPanel, roomPanel, details, statusLabel, countLabel, connectionPanel
+local page, document, embedded
 local savedProfiles, savedSnapshot = {}, false
 local filter, selected, query, waitingOnly = nil, nil, '', false
 local preview, previewRecords, search, previewButton, addButton, waitingButton
 local layout, roomCount, roomCards, selectedCard
+local roomLimit, requireSelection = 30, false
 local lastServers, lastRooms, lastDetails, lastConnection, lastConnectionLobby
 local dirty, refresh, lastTimer = true, 0, Spring.GetTimer()
 local MUTED, ACCENT = C.muted, C.mint
@@ -91,7 +93,7 @@ local function initialize()
             if battle and not WG.Chobby.Configuration:IsValidEngineVersion(battle.engineVersion) then
                 return nil, "This room needs another engine. Enable different-engine support in Chobby's settings."
             end
-            if window then window:Dispose() end
+            if window and not embedded then window:Dispose() end
             WG.Chobby.interfaceRoot.TryToJoinBattle(battleID)
             return true
         end,
@@ -225,16 +227,21 @@ local function removeProfile(id)
 end
 local function setFilter(id)
     filter, selected, dirty = id, nil, true
+    roomLimit, requireSelection = 30, false
 end
 local function setPreview(value)
     preview, selected, filter, dirty = value, nil, nil, true
+    roomLimit, requireSelection = 30, false
     previewRecords = value and Preview(manager:Profiles()) or nil
     lastServers, lastRooms, lastDetails, lastConnection = nil, nil, nil, nil
 end
-local function joinRoom(row)
-    if preview then return end
+local function roomIdentity(battle)
     local expected = {}
-    for _, key in ipairs({'founder', 'ip', 'port', 'engineVersion', 'gameName'}) do expected[key] = row.battle[key] end
+    for _, key in ipairs({'founder', 'ip', 'port', 'engineVersion', 'gameName'}) do expected[key] = battle[key] end
+    return expected
+end
+local function joinRoom(row, expected)
+    if preview then return end
     local function join()
         local record = manager.records[row.serverID]
         local current = record and record.ready and record.lobby:GetBattle(row.battleID)
@@ -267,17 +274,21 @@ local function occupancy(parent, x, y, width, row)
 end
 
 local function mapPreview(parent, name, x, y, width, height)
-    -- Only read bundled thumbnails. Listing rooms must not trigger downloads.
+    -- Only read bundled art. Listing rooms must not trigger downloads.
     local stem = clean(name):gsub(' ', '_')
     if not stem:find('[\\/:]') then
-        local path = LUA_DIRNAME .. 'configs/gameConfig/byar/minimapThumbnail/' .. stem .. '.png'
+        local art = LUA_DIRNAME .. 'configs/gameConfig/byar/'
+        local path = art .. 'minimapOverride/' .. stem .. '.jpg'
+        if not (VFS.FileExists and VFS.FileExists(path)) then
+            path = art .. 'minimapThumbnail/' .. stem .. '.png'
+        end
         if VFS.FileExists and VFS.FileExists(path) then
             WG.Chili.Image:New{parent = parent, file = path, x = x, y = y, width = width, height = height,
-                keepAspect = true, crop = true, HitTest = function() return false end}
+                keepAspect = false, crop = true, HitTest = function() return false end}
             return
         end
     end
-    surface('Control', parent, 'empty', {x = x, y = y, width = width, height = height})
+    surface('Control', parent, 'banner', {x = x, y = y, width = width, height = height})
 end
 
 local function setCardSelection(key)
@@ -299,27 +310,31 @@ local function drawServers(profiles, records, counts, total)
     if signature == lastServers then return end
     lastServers = signature
 
-    local pos = serverPanel.scrollPosY or 0
+    local pos = serverPanel.scrollPosX or 0
     serverPanel:ClearChildren()
-    local width = layout.serverWidth - 37
-    local all = button(serverPanel, '', 0, 0, width, function() setFilter(nil) end,
-        {height = 58, style = filter and 'card' or 'selected', tooltip = 'Show rooms across your connections'})
-    line(all, 'All servers', 10, 7, width - 18, nil, 15)
-    line(all, total .. (total == 1 and ' room' or ' rooms'), 10, 32, width - 18, MUTED, 12)
-    for i, p in ipairs(profiles) do
+    local x = 0
+    local function tab(title, state, id, tooltip)
+        local titleFont = font(13)
+        local textWidth = titleFont.GetTextWidth and titleFont:GetTextWidth(title) or #title * 8
+        local width = math.min(200, math.max(108, textWidth + 26))
+        local card = button(serverPanel, '', x, 0, width, function() setFilter(id) end,
+            {name = 'community_server_' .. (id or 'all'), height = 42, style = filter == id and 'selected' or 'secondary', tooltip = tooltip})
+        line(card, title, 10, 3, width - 18, nil, 13)
+        line(card, state, 10, 22, width - 18, MUTED, 10)
+        x = x + width + 6
+    end
+    tab('All servers', total .. (total == 1 and ' room' or ' rooms'))
+    for _, p in ipairs(profiles) do
         local id, r = p.id, records[p.id]
         local busy = r.lobby and (r.lobby ~= manager.primary or manager:PrimaryBusy(id))
         local state = preview and 'Sample' or (r.ready and (r.lobby == manager.primary and 'Active' or 'Browsing')
             or (busy and (r.lobby == manager.primary and 'Connecting' or clean(r.status)) or 'Offline'))
-        local mark = r.ready and ACCENT or (busy and C.warning or C.edge)
-        local card = button(serverPanel, '', 0, 67 + (i - 1) * 70, width, function() setFilter(id) end,
-            {height = 62, style = filter == id and 'selected' or 'card', serverMark = mark,
-                tooltip = clean(p.name) .. '\n' .. clean(id, 260) .. '\n' .. clean(r.status)})
-        line(card, clean(p.name), 11, 8, width - 22, nil, 14)
-        local secondary = p.customContent and 'Browse only' or (r.ready and (state .. '  /  ' .. (counts[id] or 0)) or state)
-        line(card, secondary, 11, 34, width - 22, r.ready and ACCENT or MUTED, 12)
+        local secondary = r.ready and (state .. '  /  ' .. (counts[id] or 0)) or state
+        tab(clean(p.name), secondary, id, clean(id, 260) .. '\n' .. clean(r.status)
+            .. (p.customContent and '\nBrowse only' or ''))
     end
-    restoreScroll(serverPanel, pos)
+    serverPanel:UpdateLayout()
+    serverPanel:SetScrollPos(pos, nil, false, true)
 end
 
 local function drawConnection(record)
@@ -331,21 +346,21 @@ local function drawConnection(record)
     if signature == lastConnection and connectionLobby == lastConnectionLobby then return end
     lastConnection, lastConnectionLobby = signature, connectionLobby
     connectionPanel:ClearChildren()
-    local width = layout.centerWidth
-    local actionable = record and not preview
-    local actionsWidth = 128
-    local textWidth = width - (actionable and (actionsWidth + 34) or 28)
-    local endpoint = record and clean(record.profile.id, 260) or 'Select a server to connect its account.'
-    local title = line(connectionPanel, record and clean(record.profile.name) or 'All servers', 13, 10, textWidth, nil, 17)
-    title.tooltip = record and clean(record.profile.name) or nil
-    line(connectionPanel, endpoint, 13, 38, textWidth, MUTED, 12).tooltip = endpoint
-    if not actionable then return end
+    if not record or preview then return end
 
+    local width = layout.width
     local id = filter
     local primary = manager:PrimaryBusy(id)
     local auxiliary = connectionLobby and connectionLobby ~= manager.primary
+    local canEdit = not primary and not auxiliary and not manager.pending
+    local reserved = canEdit and 261 or 137
+    local name = clean(record.profile.name)
+    local endpoint = clean(record.profile.id, 260)
+    local title = line(connectionPanel, name, 12, 4, width - reserved - 22, nil, 15)
+    title.tooltip = name .. '\n' .. endpoint
+    line(connectionPanel, endpoint, 12, 26, width - reserved - 22, MUTED, 11)
     local action = button(connectionPanel, primary and 'Active account' or (auxiliary and 'Disconnect' or 'Connect'),
-        width - actionsWidth - 10, 8, actionsWidth, function()
+        width - reserved, 7, 126, function()
             if auxiliary then
                 local ok, err = manager:Disconnect(id)
                 if not ok then manager:Changed(err) end
@@ -353,18 +368,19 @@ local function drawConnection(record)
                 connectForm(id)
             end
         end, {style = not (primary or auxiliary) and 'primary' or 'secondary', height = 32,
-            tooltip = primary and "Manage this account from Chobby's main login controls." or nil})
+            tooltip = primary and "Manage this account from the main Account menu." or nil})
     action:SetEnabled(not primary and not manager.pending)
-    if not primary and not auxiliary and not manager.pending then
-        button(connectionPanel, 'Edit', width - actionsWidth - 10, 43, 61, function() profileForm(id) end, {height = 26})
-        button(connectionPanel, 'Remove', width - 73, 43, 63, function() removeProfile(id) end, {height = 26})
+    if canEdit then
+        button(connectionPanel, 'Edit', width - 129, 7, 53, function() profileForm(id) end, {height = 32})
+        button(connectionPanel, 'Remove', width - 71, 7, 60, function() removeProfile(id) end, {height = 32})
     end
 end
 
 local function drawRooms(rows, connected)
-    local parts = {tostring(preview), tostring(filter), query, tostring(waitingOnly)}
-    for _, row in ipairs(rows) do
-        local b = row.battle
+    local parts = {tostring(preview), tostring(filter), query, tostring(waitingOnly), tostring(roomLimit), tostring(#rows)}
+    local shown = math.min(roomLimit, #rows)
+    for i = 1, shown do
+        local row, b = rows[i], rows[i].battle
         parts[#parts+1] = table.concat({row.key, clean(row.serverName), clean(b.title), clean(b.mapName),
             row.players, row.maxPlayers, (roomState(b))}, '\t')
     end
@@ -372,42 +388,64 @@ local function drawRooms(rows, connected)
     if signature == lastRooms then return end
     lastRooms = signature
 
-    local pos = roomPanel.scrollPosY or 0
     roomPanel:ClearChildren()
     roomCards, selectedCard = {}, nil
-    local width = layout.centerWidth - 38
-    for i, row in ipairs(rows) do
-        local b = row.battle
-        local card = button(roomPanel, '', 0, (i - 1) * 76, width, function()
-            selected, dirty = row.key, true
-        end, {name = 'community_room_' .. row.key, height = 68, style = 'card',
+    local columnCount, gap = layout.columns, 12
+    local width = math.floor((layout.width - (columnCount - 1) * gap) / columnCount)
+    local imageHeight = layout.columns == 1 and 104 or 130
+    local height = imageHeight + 94
+    for i = 1, shown do
+        local row, b = rows[i], rows[i].battle
+        local x = ((i - 1) % columnCount) * (width + gap)
+        local y = math.floor((i - 1) / columnCount) * (height + gap)
+        local card = button(roomPanel, '', x, y, width, function()
+            selected, requireSelection, dirty = row.key, false, true
+            page:SetScrollPos(nil, 0, false, true)
+        end, {name = 'community_room_' .. row.key, height = height, style = 'card',
             tooltip = clean(b.title) .. '\n' .. clean(b.mapName) .. '\n' .. clean(row.serverID)})
         roomCards[row.key] = card
-        local showMap = width >= 294
-        if showMap then mapPreview(card, b.mapName, 10, 10, 48, 48) end
-        local start = showMap and 68 or 12
-        local textWidth = width - start - 100
-        line(card, clean(b.title), start, 11, textWidth, nil, 15)
-        line(card, clean(row.serverName) .. '  /  ' .. clean(b.mapName), start, 38, textWidth, MUTED, 12)
+        mapPreview(card, b.mapName, 1, 1, width - 2, imageHeight)
+        line(card, clean(row.serverName), 13, imageHeight + 9, width - 26, ACCENT, 11)
+        line(card, clean(b.title), 13, imageHeight + 29, width - 26, nil, 17)
         local state, stateColor = roomState(b)
-        line(card, row.players .. ' / ' .. row.maxPlayers .. ' players', width - 92, 11, 84, MUTED, 11)
-        line(card, state, width - 92, 35, 84, stateColor, 12)
-        occupancy(card, width - 92, 55, 74, row)
+        line(card, row.players .. ' / ' .. row.maxPlayers .. ' players  /  ' .. state, 13, imageHeight + 56,
+            width - 26, stateColor, 12)
     end
-    if #rows == 0 then
-        local blank = surface('Panel', roomPanel, 'empty', {x = 0, y = 0, width = width, height = 134})
-        local heading = connected == 0 and 'Your next game starts here' or 'No rooms match this view'
-        label(blank, heading, 12, 14, width - 24, 54, ACCENT, 18)
-        label(blank, connected == 0 and 'Choose a server and connect, or open Preview to look around.'
-            or 'Try another server, clear your search or turn off Waiting only.', 12, 74, width - 24, 55, MUTED, 13)
+    local gridHeight = math.ceil(shown / columnCount) * (height + gap)
+    if shown < #rows then
+        button(roomPanel, 'More rooms', 0, gridHeight, 136, function() roomLimit, dirty = roomLimit + 30, true end)
+        gridHeight = gridHeight + 48
+    elseif shown == 0 then
+        label(roomPanel, connected == 0 and 'Connect to a server to see its rooms.' or 'No rooms match this view',
+            0, 10, layout.width, 28, nil, 17)
+        label(roomPanel, connected == 0 and 'Preview lets you browse sample rooms while signed out.'
+            or 'Try another server, clear your search or turn off Waiting only.',
+            0, 44, layout.width, 48, MUTED, 13)
+        gridHeight = 100
     end
-    restoreScroll(roomPanel, pos)
+    layout.gridHeight = gridHeight
+    roomPanel:SetPos(nil, nil, nil, gridHeight)
 end
 
-local function drawDetails(picked, records)
+local function chooseServer()
+    local primaryID = manager:PrimaryEndpointID()
+    local profile = manager:Profiles()[1]
+    if primaryID and manager.records[primaryID] then
+        setFilter(primaryID)
+    elseif profile then
+        setFilter(profile.id)
+    else
+        profileForm()
+        return
+    end
+    render()
+    page:SetScrollPos(nil, layout.gridY - 95, false, true)
+end
+
+local function drawDetails(picked, records, connected, rows)
     local p = picked and records[picked.serverID].profile
     local b = picked and picked.battle
-    local parts = {tostring(preview), tostring(manager.pending ~= nil)}
+    local parts = {tostring(preview), tostring(manager.pending ~= nil), tostring(connected), tostring(#rows)}
     if b then
         parts[#parts+1] = table.concat({picked.key, clean(picked.serverName), clean(b.title), clean(b.mapName),
             clean(b.gameName), clean(b.founder), clean(b.ip), clean(b.port), clean(b.engineVersion),
@@ -417,10 +455,23 @@ local function drawDetails(picked, records)
     if signature == lastDetails then return end
     lastDetails = signature
     details:ClearChildren()
-    local width = layout.detailsWidth
+    local width, height = layout.width, layout.heroHeight
+    local split = layout.split
+    local artWidth = split and math.floor(width * 0.61) or width - 2
+    local artHeight = split and height - 2 or 128
+    local x = split and artWidth + 19 or 16
+    local y = split and 16 or artHeight + 12
+    local textWidth = width - x - 16
+    mapPreview(details, b and b.mapName or 'Supreme Isthmus v2.1', 1, 1, artWidth, artHeight)
 
     if not picked then
-        label(details, 'Select a room to see its details', 14, layout.wide and 44 or 31, width - 28, 62, MUTED, 15)
+        local heading = connected == 0 and 'Your next game starts here' or 'Select a room to see its details'
+        label(details, heading, x, y + 15, textWidth, 58, nil, split and 25 or 20)
+        label(details, connected == 0 and 'Choose a server to see its live rooms.'
+            or 'Pick a room from the gallery to see its map and status.', x, y + 79, textWidth, 35, MUTED, 13)
+        if connected == 0 and not preview then
+            button(details, 'Choose a server', x, height - 54, math.min(textWidth, 210), chooseServer, {height = 40, style = 'primary'})
+        end
         return
     end
 
@@ -428,32 +479,23 @@ local function drawDetails(picked, records)
     local reason = preview and 'Sample room' or (p.customContent and 'Browse only' or (b.locked and 'Room locked'
         or (manager.pending and 'Switching...' or nil)))
     local caption = reason or (b.isRunning and 'Join / spectate' or 'Join room')
-    local x, y, buttonWidth = width - 132, 43, 120
-    if layout.wide then
-        mapPreview(details, b.mapName, 14, 43, width - 28, 143)
-        line(details, clean(b.title), 14, 201, width - 28, nil, 17)
-        line(details, clean(b.mapName), 14, 233, width - 28, MUTED, 13)
-        line(details, state .. '  /  ' .. picked.players .. ' of ' .. picked.maxPlayers .. ' players', 14, 265, width - 28, color, 13)
-        occupancy(details, 14, 293, width - 28, picked)
-        line(details, 'SERVER', 14, 320, width - 28, MUTED, 11)
-        line(details, clean(picked.serverName), 14, 339, width - 28, ACCENT, 14)
-        line(details, clean(b.gameName), 14, 366, width - 28, MUTED, 12)
-        local note = p.customContent and 'Custom launcher required' or (b.passworded and 'Password required' or '')
-        line(details, note, 14, layout.detailsHeight - 80, width - 28, C.warning, 12)
-        x, y, buttonWidth = 14, layout.detailsHeight - 53, width - 28
-    else
-        local textWidth = width - 154
-        line(details, clean(b.title), 14, 31, textWidth, nil, 14)
-        line(details, clean(picked.serverName) .. '  /  ' .. clean(b.mapName), 14, 57, textWidth, MUTED, 12)
-        line(details, state .. '  /  ' .. picked.players .. ' of ' .. picked.maxPlayers .. ' players', 14, 77, textWidth, color, 11)
+    line(details, clean(picked.serverName), x, y, textWidth, ACCENT, 13)
+    line(details, clean(b.title), x, y + 29, textWidth, nil, split and 27 or 20)
+    line(details, clean(b.mapName), x, y + 68, textWidth, MUTED, 13)
+    line(details, picked.players .. ' / ' .. picked.maxPlayers .. ' players  /  ' .. state,
+        x, y + 91, textWidth, color, 12)
+    if split then occupancy(details, x, y + 120, textWidth, picked) end
+    if b.passworded and split then
+        line(details, 'Password required', x, y + 135, textWidth, C.warning, 11)
     end
-    local join = button(details, caption, x, y, buttonWidth, function() joinRoom(picked) end,
-        {height = 38, style = 'primary', tooltip = b.passworded and 'Password required' or nil})
+    local identity = roomIdentity(b)
+    local join = button(details, caption, x, height - 54, textWidth, function() joinRoom(picked, identity) end,
+        {height = 40, style = 'primary', tooltip = b.passworded and 'Password required' or nil})
     join:SetEnabled(not reason)
 end
 
 render = function()
-    if not window then return end
+    if not layout or not window then return end
     local records = preview and previewRecords or manager.records
     local rows = Model.Rows(records, filter, query, waitingOnly)
     local allRows = filter == nil and query == '' and not waitingOnly and rows or Model.Rows(records)
@@ -461,99 +503,129 @@ render = function()
     for _, r in pairs(records) do if r.ready then connected = connected + 1 end end
     for _, row in ipairs(allRows) do counts[row.serverID] = (counts[row.serverID] or 0) + 1 end
     for _, row in ipairs(rows) do if row.key == selected then picked = row; break end end
-    if not picked then selected = nil end
+    if not picked and selected then
+        selected, requireSelection = nil, true
+    end
+    if not picked and not requireSelection then picked = rows[1] end
 
-    countLabel:SetText(preview and 'SAMPLE PREVIEW  /  Explore with sample rooms' or
+    countLabel:SetText(preview and 'SAMPLE PREVIEW  /  No server connection required' or
         ('%d servers connected  /  %d rooms available'):format(connected, #allRows))
-    roomCount:SetText(('ROOMS  /  %d'):format(#rows))
+    roomCount:SetText(('Rooms (%d)'):format(#rows))
     previewButton:SetCaption(preview and 'Exit preview' or 'Preview')
     waitingButton:SetCaption(waitingOnly and 'Waiting: on' or 'Waiting only')
     addButton:SetEnabled(not preview and not manager.pending)
     drawServers(manager:Profiles(), records, counts, #allRows)
     drawConnection(filter and records[filter])
     drawRooms(rows, connected)
-    setCardSelection(selected)
-    drawDetails(picked, records)
+    setCardSelection(picked and picked.key)
+    drawDetails(picked, records, connected, rows)
+    local connectionHeight = filter and not preview and 55 or 0
+    local gridY = layout.gridY + connectionHeight
+    connectionPanel:SetVisibility(connectionHeight > 0)
+    if roomPanel.y ~= gridY then roomPanel:SetPos(nil, gridY) end
+    local height = gridY + layout.gridHeight + 16
+    if document.height ~= height then document:SetPos(nil, nil, nil, height) end
     statusLabel:SetText(preview and 'Sample rooms cannot be joined.' or clean(manager.message, 240))
 end
 
 local function buildLayout(sw, sh)
-    local margin = sh < 690 and 8 or 18
-    local w, h = math.min(sw - 2 * margin, 1560), math.min(sh - 2 * margin, 970)
-    local wide = w >= 1120 and h >= 658
-    local short = h < 550
-    local header = short and 63 or (h < 645 and 126 or 150)
-    local bodyHeight = h - header - 38
-    local serverWidth = math.min(232, math.max(136, math.floor(w * 0.19)))
-    local detailsWidth = wide and math.min(300, math.floor(w * 0.23)) or w - serverWidth - 44
-    local centerWidth = w - serverWidth - 44 - (wide and detailsWidth + 12 or 0)
-    local detailsHeight = wide and bodyHeight or 104
-    local browserHeight = bodyHeight - (wide and 0 or detailsHeight + 10)
-    layout = {sw = sw, sh = sh, centerWidth = centerWidth, detailsWidth = detailsWidth,
-        detailsHeight = detailsHeight, serverWidth = serverWidth, wide = wide}
+    local w = math.min(sw - 40, 1560)
+    local x = math.floor((sw - w) / 2) - 5
+    local split = w >= 660
+    local heroHeight = split and 244 or 310
+    local inlineFilters = w >= 1030
+    local filtersY = heroHeight + 129
+    local gridY = filtersY + (inlineFilters and 68 or 112)
 
-    local cx = 16 + serverWidth + 12
-    local posX, posY = math.floor((sw - w) / 2), math.floor((sh - h) / 2)
-    local roomPos, serverPos = roomPanel and roomPanel.scrollPosY or 0, serverPanel and serverPanel.scrollPosY or 0
-    if window then
-        window:ClearChildren()
-        window:SetPos(posX, posY, w, h)
-    else
-        window = surface('Window', WG.Chobby.lobbyInterfaceHolder, 'shell', {x = posX, y = posY, width = w, height = h,
-            draggable = false, resizable = false, greedyHitTest = true,
-            OnDispose = {function() closeForm(); window, roomPanel, serverPanel = nil, nil, nil end}})
-    end
+    -- Keep the page in place if its host window is resized.
+    local pos = page and page.scrollPosY or 0
+    window:ClearChildren()
+    layout = {sw = sw, sh = sh, width = w, split = split, heroHeight = heroHeight,
+        gridY = gridY, columns = w >= 1020 and 3 or (w >= 590 and 2 or 1)}
     lastServers, lastRooms, lastDetails, lastConnection = nil, nil, nil, nil
+    page = WG.Chili.ScrollPanel:New{parent = window, x = 0, y = 0, right = 0, bottom = 34,
+        padding = {0, 0, 0, 0}, backgroundColor = {0, 0, 0, 0}, borderColor = {0, 0, 0, 0}, horizontalScrollbar = false}
+    document = WG.Chili.Control:New{parent = page, x = x, y = 0, width = w, height = 560,
+        padding = {0, 0, 0, 0}, noFont = true}
 
-    line(window, short and 'Find a game' or 'BAR Community Lobby', 17, short and 8 or 15, w - 338, nil, 19)
-    button(window, 'Connection info', w - 320, 10, 124, connectionInfo, {height = 34})
-    previewButton = button(window, 'Preview', w - 185, 10, 95, function() setPreview(not preview) end, {height = 34})
-    button(window, 'Close', w - 80, 10, 63, function() window:Dispose() end, {height = 34})
-    if short then
-        countLabel = label(window, '', 17, 32, w - 338, 23, ACCENT, 12)
-    else
-        local intro = surface('Panel', window, 'banner', {x = 16, y = 54, width = w - 32, height = header - 64})
-        line(intro, 'Find a game', 16, 5, w - 70, nil, 25)
-        countLabel = label(intro, '', 16, 38, w - 68, 23, ACCENT, 12)
+    local controlsWidth = embedded and 216 or 285
+    local stackedHeader = w < 640
+    local titleWidth = stackedHeader and w or w - controlsWidth - 10
+    local buttonY = stackedHeader and 65 or 30
+    local heroY = stackedHeader and 110 or 96
+    local shift = heroY - 96
+    gridY, filtersY = gridY + shift, filtersY + shift
+    layout.gridY = gridY
+    line(document, 'Find your next battle', 0, 9, titleWidth, nil, stackedHeader and 25 or 37)
+    countLabel = label(document, '', 0, stackedHeader and 39 or 57, titleWidth, 23, ACCENT, 12)
+    local buttonsX = stackedHeader and 0 or w - controlsWidth
+    button(document, 'Connection info', buttonsX, buttonY, 112, connectionInfo, {height = 32})
+    previewButton = button(document, 'Preview', buttonsX + 119, buttonY, 94, function() setPreview(not preview) end, {height = 32})
+    if not embedded then
+        button(document, 'Close', buttonsX + 220, buttonY, 65, function() window:Dispose() end, {height = 32})
     end
 
-    local rail = surface('Panel', window, 'panel', {x = 16, y = header, width = serverWidth, height = bodyHeight})
-    line(rail, 'SERVERS', 11, 9, serverWidth - 22, MUTED, 11)
-    serverPanel = WG.Chili.ScrollPanel:New{parent = rail, x = 10, y = 33, right = 8, bottom = 55,
-        padding = {0, 0, 0, 0}, horizontalScrollbar = false}
-    addButton = button(rail, '+ Add server', 10, bodyHeight - 43, serverWidth - 20, function() profileForm() end, {height = 32})
+    details = surface('Panel', document, 'card', {x = 0, y = heroY, width = w, height = heroHeight})
+    roomCount = label(document, '', 0, heroY + heroHeight + 6, w, 30, nil, 20)
+    local serverWidth = w - (inlineFilters and 430 or 113)
+    serverPanel = WG.Chili.ScrollPanel:New{parent = document, x = 0, y = filtersY + 9, width = serverWidth,
+        height = 56, padding = {0, 0, 0, 0}, backgroundColor = {0, 0, 0, 0}, borderColor = {0, 0, 0, 0}, verticalScrollbar = false}
+    addButton = button(document, '+ Add server', serverWidth + 5, filtersY + 9, 103,
+        function() profileForm() end, {height = 41})
 
-    connectionPanel = surface('Control', window, 'panel', {x = cx, y = header, width = centerWidth, height = 78})
-    local list = surface('Panel', window, 'panel',
-        {x = cx, y = header + 89, width = centerWidth, height = browserHeight - 89})
-    roomCount = label(list, '', 13, 9, centerWidth - 26, 22, MUTED, 11)
-    search = WG.Chili.EditBox:New{parent = list, x = 11, y = 32, width = centerWidth - 184, height = 34, text = query,
-        hint = 'Search room, map or server', objectOverrideFont = font(13),
-        OnTextModified = {function(obj) query, dirty = obj.text, true end}}
-    button(list, 'Clear', centerWidth - 166, 32, 54, function() query = ''; search:SetText(''); dirty = true end, {height = 34})
-    waitingButton = button(list, 'Waiting only', centerWidth - 105, 32, 94, function() waitingOnly, dirty = not waitingOnly, true end, {height = 34})
-    roomPanel = WG.Chili.ScrollPanel:New{parent = list, x = 10, y = 76, right = 9, bottom = 9,
-        padding = {0, 0, 0, 0}, horizontalScrollbar = false}
-
-    local dx = wide and cx + centerWidth + 12 or cx
-    local dy = wide and header or header + browserHeight + 10
-    local inspector = surface('Panel', window, 'panel', {x = dx, y = dy, width = detailsWidth, height = detailsHeight})
-    line(inspector, 'ROOM DETAILS', 14, 9, detailsWidth - 28, MUTED, 11)
-    details = WG.Chili.Control:New{parent = inspector, x = 0, y = 0, width = detailsWidth, height = detailsHeight,
+    local searchX, searchY = inlineFilters and w - 309 or 0, filtersY + (inlineFilters and 13 or 67)
+    local searchWidth = inlineFilters and 146 or w - 162
+    local function searchChanged(obj)
+        if obj.text == query then return end
+        query, roomLimit, requireSelection, dirty = obj.text, 30, false, true
+    end
+    search = WG.Chili.EditBox:New{parent = document, x = searchX, y = searchY, width = searchWidth, height = 33,
+        text = query, hint = 'Search rooms', tooltip = 'Search by room, map or server', objectOverrideFont = font(13),
+        objectOverrideHintFont = font(12, MUTED), OnTextModified = {searchChanged}}
+    local controlsX = searchX + searchWidth + 5
+    button(document, 'Clear', controlsX, searchY, 48, function() search:SetText(''); searchChanged(search) end, {height = 33})
+    waitingButton = button(document, 'Waiting only', controlsX + 54, searchY, 101, function()
+        waitingOnly, roomLimit, requireSelection, dirty = not waitingOnly, 30, false, true
+    end, {height = 33})
+    connectionPanel = surface('Control', document, 'panel', {x = 0, y = gridY, width = w, height = 46})
+    roomPanel = WG.Chili.Control:New{parent = document, x = 0, y = gridY, width = w, height = 100,
         padding = {0, 0, 0, 0}, noFont = true}
-    statusLabel = label(window, '', 18, h - 28, w - 36, 24, MUTED, 12)
+    local bar = surface('Panel', window, 'panel', {x = 0, right = 0, bottom = 0, height = 34})
+    statusLabel = label(bar, '', x + 3, 8, w, 22, MUTED, 12)
 
     render()
-    restoreScroll(serverPanel, serverPos)
-    restoreScroll(roomPanel, roomPos)
+    restoreScroll(page, pos)
+end
+
+local function onDispose()
+    closeForm()
+    window, page, document, roomPanel, serverPanel, layout = nil, nil, nil, nil, nil, nil
+    embedded = false
+end
+
+local function createView()
+    if not initialize() then return end
+    if window and embedded then return window end
+    if window then window:Dispose() end
+    embedded = true
+    window = surface('Control', nil, 'shell', {name = 'communityFieldGuide', x = 0, y = 0, right = 0, bottom = 0,
+        OnDispose = {onDispose}, OnHide = {closeForm}})
+    return window
 end
 
 open = function()
     if not initialize() then return end
+    local root = WG.Chobby.interfaceRoot
+    if root and root.OpenFieldGuide then root.OpenFieldGuide(); return end
     if window then window:BringToFront(); return end
-    buildLayout(viewport())
+    local sw, sh = viewport()
+    local w, h = sw - 24, sh - 24
+    window = surface('Window', WG.Chobby.lobbyInterfaceHolder, 'shell', {x = 12, y = 12, width = w, height = h,
+        draggable = false, resizable = false, greedyHitTest = true, OnDispose = {onDispose}})
+    buildLayout(w, h)
 end
-function widget:Initialize() WG.MultiServerBrowser = {Open = open} end
+
+function widget:Initialize() WG.MultiServerBrowser = {Open = open, CreateView = createView} end
 function widget:Update()
     local timer = Spring.GetTimer()
     local dt = Spring.DiffTimers(timer, lastTimer)
@@ -562,8 +634,17 @@ function widget:Update()
     manager:Update(dt)
     refresh = refresh + dt
     if not window then return end
-    local sw, sh = viewport()
-    if sw ~= layout.sw or sh ~= layout.sh then
+    local sw, sh
+    if embedded then
+        if not window.parent then return end
+        sw, sh = window.width, window.height
+    else
+        sw, sh = viewport()
+        sw, sh = sw - 24, sh - 24
+        if window.width ~= sw or window.height ~= sh then window:SetPos(12, 12, sw, sh) end
+    end
+    if sw < 355 or sh < 160 then return end
+    if not layout or sw ~= layout.sw or sh ~= layout.sh then
         buildLayout(sw, sh)
     elseif dirty or refresh > 1 then
         dirty, refresh = false, 0
@@ -571,7 +652,10 @@ function widget:Update()
     end
 end
 function widget:GetConfigData()
-    return {version = 2, profiles = manager and manager:Profiles() or savedProfiles}
+    if manager then return {version = 2, profiles = manager:Profiles()} end
+    -- Chobby may save configuration before its lobby API is ready. Only mark an
+    -- empty profile list as intentional if a complete snapshot was loaded.
+    return {version = savedSnapshot and 2 or nil, profiles = savedProfiles}
 end
 function widget:SetConfigData(data)
     savedProfiles = type(data) == 'table' and type(data.profiles) == 'table' and data.profiles or {}

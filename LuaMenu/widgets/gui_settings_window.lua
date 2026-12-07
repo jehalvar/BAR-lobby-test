@@ -635,7 +635,7 @@ local function GetLobbyTabControls()
 		valign = "top",
 		align = "left",
 		objectOverrideFont = WG.Chobby.Configuration:GetFont(2),
-		caption = "Split Panel Mode",
+		caption = "Navigation rows",
 	}
 	children[#children + 1] = ComboBox:New {
 		x = COMBO_X,
@@ -643,9 +643,9 @@ local function GetLobbyTabControls()
 		width = COMBO_WIDTH,
 		right = 18,
 		height = 30,
-		items = {"Autodetect", "Always Two", "Always One"},
+		items = {"Automatic", "Two rows", "One row when it fits"},
 		objectOverrideFont = WG.Chobby.Configuration:GetFont(2),
-		selected = Configuration.panel_layout or 3,
+		selected = Configuration.panel_layout or 1,
 		OnSelect = {
 			function (obj)
 				if freezeSettings then

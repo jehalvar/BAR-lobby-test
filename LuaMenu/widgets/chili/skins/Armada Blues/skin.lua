@@ -4,7 +4,7 @@
 local skin = {
   info = {
     name    = "Armada Blues",
-    version = "0.6",
+    version = "0.7",
     author  = "Moose and BAR-lobby-test contributors",
     --depend = {"Evolved",},
   }
@@ -12,9 +12,19 @@ local skin = {
 
 local palette = VFS.Include(LUA_DIRNAME .. "widgets/chobby/utilities/community_theme.lua", nil, VFS.RAW_FIRST).Colors
 local white = {1, 1, 1, 1}
-local selectedFill = {0.112, 0.235, 0.247, 1}
-local defaultFill = {0.099, 0.148, 0.195, 1}
-local mutedBorder = {0.125, 0.196, 0.240, 1}
+local selectedFill = {0.851, 0.855, 0.780, 1}
+local defaultFill = {0.952, 0.929, 0.886, 1}
+local mutedBorder = {0.69, 0.65, 0.58, 1}
+local entryBorder = {0.52, 0.48, 0.41, 1}
+local quietText = {0.40, 0.37, 0.33, 1}
+
+local function inlineColor(color)
+  return string.char(255, math.floor(color[1]*255), math.floor(color[2]*255), math.floor(color[3]*255))
+end
+
+local function isAccent(color)
+  return color[1] == palette.accent[1] and color[2] == palette.accent[2] and color[3] == palette.accent[3]
+end
 
 local function fillRect(color, x, y, right, bottom)
   if color[4] <= 0 or right <= x or bottom <= y then return end
@@ -46,11 +56,23 @@ end
 local function drawFlatButton(control)
   local state = control.state
   local tint = control.backgroundColor
+  local primary = control.classname == "action_button" and isAccent(tint)
   local border = palette.edge
-  local strength = 0.32
+  local strength = 0.37
+  local text = control.caption
 
   if not state.enabled then
-    tint, border, strength = palette.muted, mutedBorder, 0.12
+    tint, border, strength = palette.muted, mutedBorder, 0.08
+    if text then text = inlineColor(quietText) .. text end
+  elseif primary then
+    border = palette.accent
+    strength = 1
+    if state.pressed then
+      tint = mixColors(tint, palette.ink, 0.22)
+    elseif state.hovered or state.focused then
+      tint = mixColors(tint, palette.ink, 0.11)
+    end
+    if text then text = inlineColor(palette.onAccent or white) .. text end
   elseif not control.suppressButtonReaction then
     if state.pressed then
       tint = control.pressBackgroundColor or tint
@@ -58,7 +80,7 @@ local function drawFlatButton(control)
       strength = 0.16
     elseif state.hovered or state.focused then
       tint, border, strength = control.focusColor, palette.accent, 0.40
-    elseif control.selected or state.selected then
+    elseif control.selected == true or state.selected then
       tint, border, strength = selectedFill, palette.accent, 0.75
     end
   end
@@ -69,10 +91,139 @@ local function drawFlatButton(control)
   if fill[4] == 0 then border = {0, 0, 0, 0} end
   flatFrame(control.width, control.height, fill, border)
   local font = controlFont(control)
-  if control.caption and control.caption ~= "" and font and not control.noFont then
-    font:Print(control.caption, control.width * 0.5 + (control.captionHorAlign or 0),
-      math.floor(control.height * 0.5 - font.size * 0.35) + (control.captionAlign or 0), "center", "linecenter")
+  if text and control.caption ~= "" and font and not control.noFont then
+    font:Print(text, control.width * 0.5 + (tonumber(control.captionHorAlign) or 0),
+      math.floor(control.height * 0.5 - font.size * 0.35) + (tonumber(control.captionAlign) or 0), "center", "linecenter")
   end
+end
+
+local function drawPaperEditSurface(control)
+  local state = control.state
+  local border = (state.focused or state.hovered) and control.focusColor or control.borderColor
+  flatFrame(control.width, control.height, control.backgroundColor, border)
+end
+
+local function drawFlatComboBox(control)
+  drawFlatButton(control)
+  local center = control.width - math.max(8, control.padding[3] / 2)
+  local y = control.height / 2
+  gl.Color(control.state.enabled and palette.ink or quietText)
+  gl.BeginEnd(GL.TRIANGLES, function()
+    gl.Vertex(center - 4, y - 2)
+    gl.Vertex(center + 4, y - 2)
+    gl.Vertex(center, y + 3)
+  end)
+  gl.Color(white)
+end
+
+local function drawFlatCheckbox(control)
+  if control.round then
+    DrawCheckbox(control)
+    return
+  end
+  local size = control.boxsize
+  local left = control.boxalign == "left"
+  local x = left and 0 or control.width - size
+  local y = (control.height - size) / 2
+  local state = control.state
+  local border = (state.focused or state.hovered) and palette.accent or quietText
+  local fill = state.checked and (state.enabled and palette.accent or mutedBorder) or palette.card
+  gl.Texture(false)
+  fillRect(border, x, y, x + size, y + size)
+  fillRect(fill, x + 1, y + 1, x + size - 1, y + size - 1)
+  if state.checked then
+    gl.Color(state.enabled and palette.onAccent or palette.ink)
+    gl.BeginEnd(GL.LINE_STRIP, function()
+      gl.Vertex(x + size * 0.23, y + size * 0.51)
+      gl.Vertex(x + size * 0.43, y + size * 0.70)
+      gl.Vertex(x + size * 0.76, y + size * 0.30)
+    end)
+  end
+  gl.Color(white)
+  local font = controlFont(control)
+  if control.caption and font and not control.noFont then
+    local text = state.enabled and control.caption or inlineColor(quietText) .. control.caption
+    font:Print(text, left and size + 3 or 0, control.height * 0.5 - font.size * 0.35, nil, control.valign)
+  end
+end
+
+local function drawFlatScrollPanel(control)
+  gl.Texture(false)
+  local size = control.scrollbarSize
+  local client = control.clientArea
+  local content = control.contentArea
+  local width = control.width - (control._vscrollbar and size or 0)
+  local height = control.height - (control._hscrollbar and size or 0)
+  fillRect(control.backgroundColor, 0, 0, width, height)
+  if control._vscrollbar and content[4] > 0 then
+    local pos = math.floor(height * control.scrollPosY / content[4])
+    local span = math.floor(height * client[4] / content[4])
+    local tint = (control._vscrolling or control._vHovered) and palette.accent or quietText
+    fillRect(selectedFill, width, 0, control.width, height)
+    fillRect(tint, width + 3, pos, control.width - 3, math.min(height, pos + span))
+  end
+  if control._hscrollbar and content[3] > 0 then
+    local pos = math.floor(width * control.scrollPosX / content[3])
+    local span = math.floor(width * client[3] / content[3])
+    local tint = (control._hscrolling or control._hHovered) and palette.accent or quietText
+    fillRect(selectedFill, 0, height, width, control.height)
+    fillRect(tint, pos, height + 3, math.min(width, pos + span), control.height - 3)
+  end
+  gl.Color(white)
+end
+
+local function drawFlatProgressbar(control)
+  local x, y, width, height = 0, 0, control.width, control.height
+  if not control.noSkin then flatFrame(width, height, control.backgroundColor, mutedBorder) end
+  local pad = control.fillPadding
+  if pad then
+    x, y = pad[1], pad[2]
+    width, height = width - x - pad[3], height - y - pad[4]
+  end
+  local range = control.max - control.min
+  local fraction = range ~= 0 and math.max(0, math.min(1, (control.value - control.min) / range)) or 0
+  local tint = mixColors(defaultFill, control.color or palette.accent, 0.48)
+  gl.Texture(false)
+  if control.orientation == "horizontal" then
+    fillRect(tint, x, y, x + width * fraction, y + height)
+  else
+    fillRect(tint, x, y + height * (1 - fraction), x + width, y + height)
+  end
+  gl.Color(white)
+  local font = controlFont(control)
+  if control.caption and control.caption ~= "" and font and not control.noFont then
+    font:Print(control.caption, x + width * 0.5,
+      y + height * 0.5 - font.size * 0.35 + (control.fontOffset or 0), "center", "linecenter")
+  end
+end
+
+local function drawFlatTrackbar(control)
+  local left = control.hitpadding[1]
+  local right = control.width - control.hitpadding[3]
+  local y = math.floor(control.height / 2)
+  local percent = control.max == control.min and 0 or control:_GetPercent()
+  local thumb = left + (right - left) * percent
+  local active = control.state.enabled and palette.accent or quietText
+  gl.Texture(false)
+  if not control.noDrawBar then
+    fillRect(mutedBorder, left, y - 1, right, y + 1)
+    fillRect(active, left, y - 1, thumb, y + 1)
+  end
+  local steps = control.step > 0 and math.abs(control.max - control.min) / control.step or 0
+  if not control.noDrawStep and steps >= 2 and steps < 20 then
+    local stepWidth = (right - left) / steps
+    for step = 1, math.ceil(steps) - 1 do
+      local x = math.floor(left + stepWidth * step)
+      fillRect(entryBorder, x, y + 3, x + 1, y + 6)
+    end
+  end
+  if not control.noDrawThumb then
+    local halfHeight = math.max(1, math.min(7, y))
+    local halfWidth = (control.state.hovered or control.state.focused) and 5 or 4
+    fillRect(active, math.max(0, thumb - halfWidth), y - halfHeight,
+      math.min(control.width, thumb + halfWidth), y + halfHeight)
+  end
+  gl.Color(white)
 end
 
 local function drawFlatWindow(control)
@@ -741,29 +892,31 @@ skin.tabbaritem = {
 
 skin.control = skin.general
 
--- Keep the original skins' metrics and native drawing for editable text and
+-- Keep the original skin's metrics and native drawing for editable text and
 -- image-backed affordances. Repaint only the common rectangular surfaces.
 skin.general.focusColor = palette.accent
 skin.general.borderColor = palette.edge
 skin.general.font.font = "fonts/Poppins-Regular.otf"
 skin.general.font.color = palette.ink
+skin.general.font.shadow = false
 
-for _, class in ipairs({"button", "button_small", "option_button", "link_button", "button_simple", "battle_default_button"}) do
+for _, class in ipairs({"button", "button_small", "option_button", "link_button", "button_simple", "battle_default_button", "combobox_item"}) do
   skin[class].backgroundColor = defaultFill
   skin[class].focusColor = palette.accent
   skin[class].DrawControl = drawFlatButton
 end
 
 for _, class in ipairs({"action_button", "positive_button", "negative_button", "ready_button"}) do
-  local negative = class == "negative_button"
-  skin[class].backgroundColor = negative and palette.danger or palette.accent
-  skin[class].focusColor = negative and palette.danger or palette.mint
+  local tint = class == "negative_button" and palette.danger or (class == "action_button" and palette.accent or palette.mint)
+  skin[class].backgroundColor = tint
+  skin[class].focusColor = tint
   skin[class].DrawControl = drawFlatButton
 end
 
-for _, class in ipairs({"window", "main_window", "main_window_small", "overlay_window"}) do
-  skin[class].backgroundColor = {0.045, 0.068, 0.098, class == "overlay_window" and 0.92 or 0.97}
+for _, class in ipairs({"window", "main_window", "main_window_small", "overlay_window", "combobox_window"}) do
+  skin[class].backgroundColor = palette.panel
   skin[class].borderColor = palette.edge
+  skin[class].captionColor = nil
   skin[class].DrawControl = drawFlatWindow
 end
 
@@ -773,22 +926,32 @@ for _, class in ipairs({"panel", "panel_light", "overlay_panel", "party_wrapper"
   skin[class].DrawControl = drawFlatPanel
 end
 
-skin.editbox.backgroundColor = {0.18, 0.26, 0.34, 0.82}
+skin.editbox.backgroundColor = palette.card
 skin.editbox.focusColor = palette.accent
-skin.editbox.borderColor = palette.edge
-skin.editbox.cursorColor = palette.mint
-skin.editbox.selectionColor = {0.413, 0.900, 0.722, 0.26}
+skin.editbox.borderColor = entryBorder
+skin.editbox.cursorColor = palette.accent
+skin.editbox.selectionColor = {0.85, 0.52, 0.30, 0.24}
+skin.editbox.DrawEntrySurface = drawPaperEditSurface
+skin.textbox.DrawEntrySurface = drawPaperEditSurface
 for _, class in ipairs({"editbox", "textbox"}) do
   skin[class].hintFont.font = skin.general.font.font
   skin[class].hintFont.color = palette.muted
+  skin[class].hintFont.shadow = false
 end
 
-skin.scrollpanel.backgroundColor = {0.14, 0.21, 0.29, 0.78}
-skin.scrollpanel.borderColor = mutedBorder
-skin.scrollpanel.KnobColorSelected = palette.accent
-skin.scrollpanel_borderless.KnobColorSelected = palette.accent
+skin.combobox.backgroundColor = defaultFill
+skin.combobox.focusColor = palette.accent
+skin.combobox.DrawControl = drawFlatComboBox
+skin.checkbox.DrawControl = drawFlatCheckbox
+for _, class in ipairs({"scrollpanel", "scrollpanel_borderless", "combobox_scrollpanel"}) do
+  skin[class].backgroundColor = {0, 0, 0, 0}
+  skin[class].DrawControl = drawFlatScrollPanel
+  skin[class].DrawControlPostChildren = function() end
+end
 skin.progressbar.color = palette.accent
-skin.progressbar.backgroundColor = palette.canvas
+skin.progressbar.backgroundColor = selectedFill
+skin.progressbar.DrawControl = drawFlatProgressbar
+skin.trackbar.DrawControl = drawFlatTrackbar
 skin.imagelistview.colorBK_selected = selectedFill
 skin.line.DrawControl = drawFlatLine
 skin.line.borderColor = mutedBorder

@@ -3,30 +3,29 @@
 local Theme = {}
 
 local colors = {
-    canvas = {0.037, 0.057, 0.083, 1},
-    panel = {0.059, 0.086, 0.121, 1},
-    card = {0.077, 0.114, 0.157, 1},
-    edge = {0.176, 0.251, 0.307, 1},
-    ink = {0.937, 0.964, 0.983, 1},
-    muted = {0.674, 0.750, 0.816, 1},
-    accent = {0.413, 0.900, 0.722, 1},
-    mint = {0.592, 0.978, 0.827, 1},
-    warning = {1, 0.779, 0.444, 1},
-    danger = {1, 0.596, 0.604, 1},
+    canvas = {0.961, 0.941, 0.906, 1},
+    panel = {0.978, 0.959, 0.927, 1},
+    card = {0.992, 0.979, 0.949, 1},
+    edge = {0.758, 0.724, 0.654, 1},
+    ink = {0.129, 0.122, 0.114, 1},
+    muted = {0.341, 0.326, 0.284, 1},
+    accent = {0.659, 0.220, 0.047, 1},
+    onAccent = {1, 0.978, 0.938, 1},
+    mint = {0.250, 0.355, 0.236, 1},
+    warning = {0.541, 0.341, 0.083, 1},
+    danger = {0.620, 0.164, 0.132, 1},
 }
 Theme.Colors = colors
 
-local raised = {0.106, 0.162, 0.205, 1}
-local selected = {0.105, 0.207, 0.213, 1}
-local selectedEdge = {0.250, 0.471, 0.433, 1}
-local buttonHover = {0.138, 0.206, 0.245, 1}
-local buttonDown = {0.079, 0.136, 0.171, 1}
-local disabledFill = {0.095, 0.132, 0.166, 1}
-local disabledInk = {0.564, 0.647, 0.708, 1}
-local bannerFill = {0.072, 0.154, 0.185, 1}
-local radarGrid = {0.35, 0.58, 0.59, 0.17}
-local radarContour = {0.33, 0.81, 0.68, 0.20}
-local radarPoint = {0.48, 0.90, 0.74, 0.50}
+local raised = {0.920, 0.905, 0.858, 1}
+local selected = {0.848, 0.851, 0.777, 1}
+local selectedEdge = {0.486, 0.522, 0.402, 1}
+local buttonHover = {0.879, 0.872, 0.813, 1}
+local buttonDown = {0.835, 0.813, 0.745, 1}
+local disabledFill = {0.881, 0.858, 0.811, 1}
+local disabledInk = {0.353, 0.324, 0.273, 1}
+local bannerFill = {0.879, 0.896, 0.827, 1}
+local topoContour = {0.290, 0.405, 0.262, 0.17}
 local white = {1, 1, 1, 1}
 
 local styles = {
@@ -36,7 +35,7 @@ local styles = {
     card = {fill = colors.card, edge = colors.edge, hover = raised, pressed = buttonDown},
     selected = {fill = selected, edge = selectedEdge, hover = raised, pressed = buttonDown},
     secondary = {fill = raised, edge = colors.edge, hover = buttonHover, pressed = buttonDown},
-    primary = {fill = colors.accent, edge = colors.accent, hover = colors.mint, pressed = {0.340, 0.805, 0.638, 1}},
+    primary = {fill = colors.accent, edge = colors.accent, hover = {0.555, 0.174, 0.031, 1}, pressed = {0.448, 0.137, 0.026, 1}},
     chip = {fill = buttonDown, edge = colors.edge, hover = buttonHover, pressed = raised},
     empty = {fill = colors.panel, edge = colors.edge},
 }
@@ -55,26 +54,16 @@ local function drawContour(x, y, radiusX, radiusY, index)
     end
 end
 
-local function drawRadar(width, height)
+local function drawTopography(width, height)
     if width < 220 or height < 44 then return end
     local left, top, right, bottom = width * 0.54, 8, width - 12, height - 8
     local x, y = (left + right) * 0.5, (top + bottom) * 0.5
-    for gridX = left, right, 24 do
-        rect(radarGrid, gridX, top, math.min(gridX + 1, right), bottom)
-    end
-    for gridY = top, bottom, 16 do
-        rect(radarGrid, left, gridY, right, math.min(gridY + 1, bottom))
-    end
     local radiusX, radiusY = (right - left) * 0.41, (bottom - top) * 0.40
-    gl.Color(radarContour)
+    gl.Color(topoContour)
     for index = 1, 5 do
         local scale = index / 5
         gl.BeginEnd(GL.LINE_LOOP, drawContour, x, y, radiusX * scale, radiusY * scale, index)
     end
-    rect(radarPoint, x - 5, y, x + 6, y + 1)
-    rect(radarPoint, x, y - 5, x + 1, y + 6)
-    local blipX, blipY = x + radiusX * 0.53, y - radiusY * 0.37
-    rect(radarPoint, blipX - 1, blipY - 1, blipX + 2, blipY + 2)
 end
 
 local function drawSurface(control, style, interactive)
@@ -104,7 +93,7 @@ local function drawSurface(control, style, interactive)
     rect(border, 0, 0, width, height)
     rect(fill, 1, 1, width - 1, height - 1)
     if style == 'banner' then
-        drawRadar(width, height)
+        drawTopography(width, height)
     elseif style == 'card' or style == 'selected' then
         local mark = control.serverMark or (style == 'selected' and colors.accent)
         if mark then rect(mark, 1, 5, 4, height - 5) end
@@ -126,7 +115,7 @@ local function fontColor(color)
     return string.char(255, math.floor(color[1] * 255), math.floor(color[2] * 255), math.floor(color[3] * 255))
 end
 
-local primaryText = fontColor(colors.canvas)
+local primaryText = fontColor(colors.onAccent)
 local secondaryText = fontColor(colors.ink)
 local disabledText = fontColor(disabledInk)
 

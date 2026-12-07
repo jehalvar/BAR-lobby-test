@@ -16,6 +16,8 @@ function GetTabPanelHandler(name, conf)
 	local hideMyButtons       = conf.hideMyButtons
 	local startWithTabOpen    = conf.startWithTabOpen
 	local navigationTheme    = conf.navigationTheme
+	local keepOpen           = conf.keepOpen
+	local onShowTab           = conf.onShowTab
 	local drawNavigation, drawSelectedNavigation
 	if navigationTheme then
 		drawNavigation = navigationTheme.Button('chip')
@@ -93,27 +95,36 @@ function GetTabPanelHandler(name, conf)
 			return false
 		end
 
-		if displayPanel.visible then
-			if displayPanel:GetChildByName(control.name) then
-				if not openOnly then
-					displayPanel:ClearChildren()
-					return true
-				end
-				return false
+		local current = displayPanel.visible and displayPanel:GetChildByName(control.name)
+		if current and control.visible then
+			if not openOnly and (closeOnly or not keepOpen) then
+				displayPanel:ClearChildren()
+				return true
 			end
+			return false
 		end
 
 		if closeOnly then
 			return false
 		end
 
-		displayPanel:ClearChildren()
-		displayPanel:AddChild(control)
+		if onShowTab then onShowTab(tab.name) end
+		if current then
+			control:Show()
+		else
+			displayPanel:ClearChildren()
+			displayPanel:AddChild(control)
+		end
 		if not displayPanel.visible then
 			displayPanel:Show()
 		end
 
 		ButtonUtilities.SetButtonSelected(obj)
+		if navigationTheme then
+			obj:SetCaption(obj.oldCaption)
+			obj.font = obj.oldFont
+			obj:Invalidate()
+		end
 		return true
 	end
 

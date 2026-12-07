@@ -33,6 +33,7 @@ local ONLINE_COUNT_GAP   = 10
 local ONLINE_COUNT_X     = USER_STATUS_X + USER_STATUS_WIDTH + ONLINE_COUNT_GAP
 local ONLINE_COUNT_Y     = 54
 local ONLINE_COUNT_UPDATE_INTERVAL = 60
+local STATUS_MUTED_COLOR = "\255\94\87\75"
 
 --------------------------------------------------------------------------------
 --------------------------------------------------------------------------------
@@ -54,7 +55,7 @@ end
 
 local function UpdateOnlineCount()
 	if onlineCountText and onlineCountText.parent then
-		onlineCountText:SetText("\255\180\180\180" .. lobby:GetUserCount() .. " online\b")
+		onlineCountText:SetText(STATUS_MUTED_COLOR .. lobby:GetUserCount() .. " online\b")
 	end
 end
 
@@ -173,7 +174,7 @@ local function InitializeControls(window)
 		y = USER_STATUS_Y + 4,
 		height = 20,
 		valign = "center",
-		text = "\255\180\180\180" .. i18n("offline") .. "\b",
+		text = STATUS_MUTED_COLOR .. i18n("offline") .. "\b",
 		objectOverrideFont = (WG.Chobby and WG.Chobby.Configuration and WG.Chobby.Configuration:GetFont(2)) or nil,
 		objectOverrideHintFont = (WG.Chobby and WG.Chobby.Configuration and WG.Chobby.Configuration:GetFont(2)) or nil,
 		parent = window,
@@ -187,7 +188,7 @@ local function InitializeControls(window)
 		height = 20,
 		valign = "center",
 		align = "left",
-		text = "\255\180\180\180" .. lobby:GetUserCount() .. " online\b",
+		text = STATUS_MUTED_COLOR .. lobby:GetUserCount() .. " online\b",
 		objectOverrideFont = (WG.Chobby and WG.Chobby.Configuration and WG.Chobby.Configuration:GetFont(11)) or nil,
 		objectOverrideHintFont = (WG.Chobby and WG.Chobby.Configuration and WG.Chobby.Configuration:GetFont(11)) or nil,
 		parent = window,
@@ -280,7 +281,7 @@ function widget:Update()
 	if newStatus ~= oldStatus then
 		if newStatus == "disconnected" or newStatus == "offline" then
 			btnLogout:SetCaption(i18n("login"))
-			connectivityText:SetText("\255\180\180\180" .. i18n("offline") .. "\b")
+			connectivityText:SetText(STATUS_MUTED_COLOR .. i18n("offline") .. "\b")
 			connectivityImage.file = IMAGE_OFFLINE
 			connectivityImage:Invalidate()
 			SetOnlineCountVisible(false)
@@ -292,12 +293,14 @@ function widget:Update()
 			end
 		end
 		if newStatus == "connecting" then
-			connectivityText:SetText((WG.Chobby and WG.Chobby.Configuration and WG.Chobby.Configuration:GetPartialColor()) or ("\255\255\255\255" .. i18n("connecting") .. "\b"))
+			local color = WG.Chobby and WG.Chobby.Configuration and WG.Chobby.Configuration:GetPartialColor()
+			connectivityText:SetText((color or STATUS_MUTED_COLOR) .. i18n("connecting") .. "\b")
 			connectivityImage.file = IMAGE_CONNECTING
 			connectivityImage:Invalidate()
 			SetOnlineCountVisible(false)
 		elseif newStatus == "connected" then
-			connectivityText:SetText((WG.Chobby and WG.Chobby.Configuration and WG.Chobby.Configuration:GetSuccessColor()) or ("\255\255\255\255" .. i18n("online") .. "\b"))
+			local color = WG.Chobby and WG.Chobby.Configuration and WG.Chobby.Configuration:GetSuccessColor()
+			connectivityText:SetText((color or STATUS_MUTED_COLOR) .. i18n("online") .. "\b")
 			connectivityImage.file = IMAGE_ONLINE
 			connectivityImage:Invalidate()
 			SetOnlineCountVisible(true)

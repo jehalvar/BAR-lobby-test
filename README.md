@@ -2,7 +2,9 @@
 
 Experimental Chobby client with a combined browser for independent BAR lobby servers. This is a community development fork, not an official BAR release.
 
-The current source includes a full Chobby UI refresh in native Lua and Chili. **Home** offers access to both multiplayer browsers, skirmishes, scenarios, and replays. The shared visual theme also applies to chat, downloads, settings and other lobby screens. Players can open the room browsers while signed out and use **Preview** to try the combined browser with sample rooms.
+The client opens on **Discover**, a Field Guide gallery with a featured match, map cards and server filters. **Play** holds the current-server browser, skirmishes, scenarios and replays. **Social** opens chat, friends and parties. The pale surfaces, ink typography and rust accents carry through the native Lua/Chili client. Use **Preview** on Discover to try the gallery with sample rooms while signed out.
+
+**Profile** shows available rank and OpenSkill for your current lobby account. Local history comes from recent saved replays and can also be searched by player name while signed out. A local replay can match a name without identifying its server. **Load BAR history** requests the signed-in official account's public matches when clicked. Community server usernames are not sent to that service.
 
 ## What works in this first version
 

@@ -6,6 +6,8 @@ LIB_LOBBY_DIRNAME = "libs/liblobby/lobby/"
 -- all configuration attribute changes should use the :Set*Attribute*() and :Get*Attribute*() methods in order to assure proper functionality
 function Configuration:init()
 	self.listeners = {}
+	local palette = VFS.Include(LUA_DIRNAME .. "widgets/chobby/utilities/community_theme.lua", nil, VFS.RAW_FIRST).Colors
+	self.fontPalette = palette
 
 	local fileConfig
 	if VFS.FileExists(LUA_DIRNAME .. "configs/liblobby_configuration.lua") then
@@ -24,20 +26,19 @@ function Configuration:init()
 	self.chatFontSize = 18
 	self.fontName = "fonts/Poppins-Regular.otf"
 	self.fontRaw = {
-		[0] = {font = "fonts/Poppins-Medium.otf", size = 17, outline = false, shadow = true},
-		[1] = {size = 15, outline = true, shadow = false},
-		[2] = {size = 17, outline = false, shadow = true},
-		[3] = {size = 20, outline = false, shadow = true},
-		[4] = {size = 24, outline = true,  shadow = false},
-		[5] = {size = 24, outline = false, shadow = true},
-		[6] = {size = 28, outline = true, shadow = false},
-		[7] = {size = 28, outline = false, shadow = true},
+		[0] = {font = "fonts/Poppins-Medium.otf", size = 17},
+		[1] = {size = 15},
+		[2] = {size = 17},
+		[3] = {size = 20},
+		[4] = {size = 24},
+		[5] = {size = 24},
+		[6] = {size = 28},
+		[7] = {size = 28},
 	}
-	-- copy of skin Armada Blue
-	self.fontRaw[8] = {font = "fonts/n019003l.pfb", size = self.fontRaw[1].size, shadow = true, outlineColor = {0.05,0.05,0.05,0.9},}
-	self.fontRaw[9] = {font = "fonts/n019003l.pfb", size = self.fontRaw[2].size, shadow = true, outlineColor = {0.05,0.05,0.05,0.9},}
-	self.fontRaw[10] = {font = "fonts/n019003l.pfb", size = 14, shadow = true, outlineColor = {0.05,0.05,0.05,0.9},}
-	self.fontRaw[11] = {font = "fonts/n019003l.pfb", size = 17, shadow = true, outline = false, color = {0.5,0.5,0.5,0.9},}
+	self.fontRaw[8] = {font = "fonts/n019003l.pfb", size = self.fontRaw[1].size}
+	self.fontRaw[9] = {font = "fonts/n019003l.pfb", size = self.fontRaw[2].size}
+	self.fontRaw[10] = {font = "fonts/n019003l.pfb", size = 14}
+	self.fontRaw[11] = {font = "fonts/n019003l.pfb", size = 17, color = palette.muted}
 
 	self.fontSpecial = {}
 	-- Lazy font creation: Font:New involves font file I/O + glyph atlas.
@@ -54,7 +55,7 @@ function Configuration:init()
 					outline      = raw.outline,
 					shadow       = raw.shadow,
 					outlineColor = raw.outlineColor or {0.05,0.05,0.05,0.7},
-					color        = raw.color or {1,1,1,1},
+					color        = raw.color or palette.ink,
 				}
 				rawset(t, i, f)
 				return f
@@ -128,26 +129,26 @@ function Configuration:init()
 
 	self.ignoreLevel = false
 
-	self.errorColor = "\255\255\0\0"
-	self.warningColor = "\255\255\255\0"
-	self.normalColor = "\255\255\255\255"
-	self.successColor = "\255\0\255\0"
-	self.partialColor = "\255\190\210\50"
-	self.selectedColor = "\255\99\184\255"
-	self.highlightedColor = "\255\125\255\0"
+	self.errorColor = "\255\151\35\36"
+	self.warningColor = "\255\145\73\14"
+	self.normalColor = "\255\33\31\29"
+	self.successColor = "\255\49\93\52"
+	self.partialColor = "\255\91\98\41"
+	self.selectedColor = "\255\43\82\107"
+	self.highlightedColor = "\255\49\93\52"
 	self.meColor = "\255\0\190\190"
 
-	self.moderatorColor = {0.2, 1.0, 0.2, 1}
-	self.founderColor = {0.7, 1, 0.65, 1}
+	self.moderatorColor = {0.17, 0.35, 0.21, 1}
+	self.founderColor = {0.24, 0.38, 0.25, 1}
 
 	self.disregardUserNameColor = {}
-	self.disregardUserNameColor[self.IGNORE] = {0.6, 0.6, 0.6, 1}
-	self.disregardUserNameColor[self.AVOID] = {0.8, 0.8, 0.6, 1}
-	self.disregardUserNameColor[self.BLOCK] = {0.8, 0.6, 0.6, 1}
+	self.disregardUserNameColor[self.IGNORE] = {0.36, 0.34, 0.31, 1}
+	self.disregardUserNameColor[self.AVOID] = {0.43, 0.31, 0.14, 1}
+	self.disregardUserNameColor[self.BLOCK] = {0.54, 0.25, 0.24, 1}
 
-	self.userNameColor = {1, 1, 1, 1}
-	self.myUserNameColor = {0.8, 0.3, 0.9, 1}
-	self.friendsColor = {0.8, 0.4, 0.1, 1}
+	self.userNameColor = palette.ink
+	self.myUserNameColor = {0.43, 0.23, 0.52, 1}
+	self.friendsColor = {0.55, 0.26, 0.08, 1}
 
 	self.buttonFocusColor = {0.34,0.52,1,0.3}
 	self.buttonSelectedColor = {0.1, 0.58, 0.90, 0.9}--{1.0, 1.0, 1.0, 1.0}
@@ -974,10 +975,10 @@ function Configuration:GetFont(sizeScale, specialName, specialData, rawSize)
 		specialData.font = specialData.font or self.fontName
 		specialData.size = size
 		
-		specialData.color        = specialData.color or {1,1,1,1}
+		specialData.color        = specialData.color or self.fontPalette.ink
 		specialData.outlineColor = specialData.outlineColor or {0.05,0.05,0.05,0.9}
 		specialData.outline      = specialData.outline or false
-		specialData.shadow       = specialData.shadow or true
+		specialData.shadow       = specialData.shadow or false
 		self.fontSpecial[size][specialName] = Font:New(specialData)
 	end
 	return self.fontSpecial[size][specialName]
@@ -986,16 +987,13 @@ end
 function Configuration:GetHintFont(sizeScale, specialName, specialData, rawSize)
 	specialName = (specialName or "") .. "_hint_" .. sizeScale
 	specialData = specialData or {}
-	specialData.color = {1,1,1,0.48}
+	specialData.color = self.fontPalette.muted
 	return self:GetFont(sizeScale, specialName, specialData, rawSize)
 end
 
 function Configuration:GetButtonFont(sizeScale, specialName, specialData, rawSize)
 	specialName = (specialName or "") .. "_button_" .. sizeScale
 	specialData = specialData or {}
-	specialData.outline = true
-	specialData.outlineWidth = 3
-	specialData.outlineHeight = 3
 	return self:GetFont(sizeScale, specialName, specialData, rawSize)
 end
 

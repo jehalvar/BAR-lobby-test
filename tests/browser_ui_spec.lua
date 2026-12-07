@@ -18,6 +18,7 @@ end
 function methods:SetText(text) self.text = text; emit(self, 'OnTextModified') end
 function methods:SetCaption(text) self.caption = text end
 function methods:SetEnabled(value) self.enabled = value end
+function methods:SetVisibility(value) self.visible = value end
 function methods:BringToFront() end
 function methods:UpdateLayout() end
 function methods:Invalidate() end
@@ -57,12 +58,13 @@ local function find(predicate)
 end
 local function textNode(text) return find(function(c) return c.text == text end) end
 local function caption(text) return find(function(c) return c.kind == 'Button' and c.caption == text end) end
-local function card(text)
+local function card(text, prefix)
     return find(function(c)
-        if c.kind ~= 'Button' then return false end
+        if c.kind ~= 'Button' or (prefix and (not c.name or c.name:sub(1, #prefix) ~= prefix)) then return false end
         for _, child in ipairs(c.children) do if child.text == text then return true end end
     end)
 end
+local function serverCard(text) return card(text, 'community_server_') end
 local function click(control)
     assert(control and not control.disposed, 'Expected a live control')
     if not control.enabled then return false end
@@ -136,6 +138,9 @@ local function boot(config)
     }
     widget = {}; dofile('LuaMenu/widgets/gui_multiserver_browser.lua'); active = widget
     if config then active:SetConfigData(config) end
+    if not config then
+        check(active:GetConfigData().version == nil, 'An early configuration save cannot suppress first-launch server presets')
+    end
     active:Initialize(); WG.MultiServerBrowser.Open(); tick()
 end
 boot()
@@ -174,7 +179,7 @@ check(textNode('Local diagnostics unavailable') and not caption('Start local cap
 WG.LocalDiagnostics = diagnosticsAPI
 click(caption('Back')); click(caption('Got it'))
 check(networkAttempts == 0, 'Diagnostic controls never connect or log in to a server')
-click(card('SolarGang BAR Server')); tick()
+click(serverCard('SolarGang BAR Server')); tick()
 check(caption('Connect') and caption('Edit') and caption('Remove'), 'Selected disconnected server exposes account and profile actions')
 click(caption('Edit'))
 local nameField = find(function(c) return c.kind == 'EditBox' and c.text == 'SolarGang BAR Server' end)
@@ -189,7 +194,7 @@ confirmation(); tick()
 local persisted = active:GetConfigData()
 check(#persisted.profiles == 3 and persisted.version == 2, 'Removing a server is persisted as a complete profile snapshot')
 active:Shutdown(); boot(persisted)
-check(not card('SolarGang BAR Server') and #active:GetConfigData().profiles == 3, 'Removed preset stays removed after restart')
+check(not serverCard('SolarGang BAR Server') and #active:GetConfigData().profiles == 3, 'Removed preset stays removed after restart')
 active:Shutdown(); boot({version = 2, profiles = {}})
 check(#active:GetConfigData().profiles == 0, 'An intentionally empty server list stays empty')
 active:Shutdown(); boot()
@@ -198,7 +203,7 @@ click(caption('Preview')); tick()
 check(caption('Exit preview'), 'Preview can be toggled off')
 check(find(function(c) return c.text and c.text:find('SAMPLE PREVIEW', 1, true) end), 'Preview visibly identifies all data as sample data')
 check(networkAttempts == 0, 'Sample preview creates no live sessions')
-click(card('SolarGang BAR Server')); tick()
+click(serverCard('SolarGang BAR Server')); tick()
 check(not caption('Connect') and not caption('Edit'), 'Preview does not offer account or profile mutation controls')
 local roomCard = find(function(c)
     return c.kind == 'Button' and c.name and c.name:find('community_room_server.solargang.bar', 1, true)
@@ -217,7 +222,7 @@ tick()
 click(caption('Waiting only')); tick()
 check(caption('Waiting: on'), 'Waiting filter indicates when it is on')
 click(caption('Waiting: on')); tick()
-local search = find(function(c) return c.kind == 'EditBox' and c.hint == 'Search room, map or server' end)
+local search = find(function(c) return c.kind == 'EditBox' and c.hint == 'Search rooms' end)
 search:SetText('no-such-room-zzzz'); tick()
 check(textNode('No rooms match this view'), 'Search empty state explains how to adjust filters')
 click(caption('Clear')); tick()
@@ -232,7 +237,7 @@ primary.battles[42] = {title = 'Live fixture room', mapName = 'Test map', gameNa
     founder = 'FirstHost', ip = '127.0.0.1', port = 8452, engineVersion = 'test', players = 5, maxPlayers = 8}
 primary:Emit('OnLoginInfoEnd'); tick()
 collectgarbage('collect')
-click(card('Official BAR')); tick()
+click(serverCard('Official BAR')); tick()
 check(caption('Active account'), 'Connected server renders after real LCS session metadata is garbage-collected')
 click(caption('Close'))
 WG.MultiServerBrowser.Open(); tick()
@@ -254,9 +259,32 @@ click(oldJoin); tick()
 check(#joins == 0, 'Reused room ID cannot join a different host through a stale control')
 primary.status = 'offline'
 primary:Emit('OnDisconnected'); tick()
-click(card('Official BAR')); tick()
+click(serverCard('Official BAR')); tick()
 check(caption('Connect') and caption('Connect').enabled, 'Logged-out primary can connect again through the browser')
 check(caption('Edit') and caption('Remove'), 'Logged-out primary profile can be managed')
 check(networkAttempts == 0, 'All browser interactions completed without network operations')
+active:Shutdown()
+
+boot()
+click(caption('Close'))
+local view = WG.MultiServerBrowser.CreateView()
+local opened = 0
+WG.Chobby.interfaceRoot.OpenFieldGuide = function() opened = opened + 1 end
+view.parent = WG.Chobby.lobbyInterfaceHolder
+view.width, view.height = 1200, 710
+tick()
+check(textNode('Find your next battle') and not caption('Close'), 'The shared view builds inside the client without overlay controls')
+check(WG.MultiServerBrowser.CreateView() == view, 'Embedding the gallery reuses one view')
+WG.MultiServerBrowser.Open()
+check(opened == 1, 'Existing browse buttons navigate to the embedded Field Guide')
+click(caption('Choose a server')); tick()
+check(caption('Connect') and networkAttempts == 0, 'Choosing a server reveals its account action without signing in')
+click(caption('Preview')); tick()
+local gallery = {}
+for _, c in ipairs(controls) do
+    if not c.disposed and c.name and c.name:find('^community_room_') then gallery[#gallery + 1] = c end
+end
+check(#gallery > 3 and gallery[1].y == gallery[3].y and gallery[1].x < gallery[3].x and gallery[4].y > gallery[1].y,
+    'Field Guide uses three room cards across at desktop width')
 active:Shutdown()
 print('PASS: ' .. checks .. ' browser UI checks (production widget, mock Chili controls)')

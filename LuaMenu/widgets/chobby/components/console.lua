@@ -1,5 +1,11 @@
 Console = LCS.class{}
 
+local function historyFont(size, monospaced)
+	local path = monospaced and "fonts/monospaced/SourceCodePro-Medium.otf" or "fonts/n019003l.pfb"
+	local key = monospaced and "console_history_mono" or "console_history"
+	return Configuration:GetFont(size, key, {font = path, color = {0.97, 0.94, 0.89, 1}}, true)
+end
+
 function Console:init(channelName, sendMessageListener, noHistoryLoad, onResizeFunc, isBattleChat, monospaced)
 	self.listener = sendMessageListener
 	self.showDate = true
@@ -38,14 +44,11 @@ function Console:init(channelName, sendMessageListener, noHistoryLoad, onResizeF
 		y = 0,
 		bottom = composerHeight + 10,
 		verticalSmartScroll = true,
+		-- Chat history includes embedded colors supplied by lobby messages.
+		backgroundColor = {0.12, 0.10, 0.08, 1},
 	}
 
-	local font
-	if monospaced then
-		font = Configuration:GetFont(Configuration.chatFontSize, "consoleMono_" .. Configuration.chatFontSize, {font = "fonts/monospaced/SourceCodePro-Medium.otf", shadow = true}, true)
-	else
-		font = Configuration:GetFont(Configuration.chatFontSize, "console_" .. Configuration.chatFontSize, {font = "fonts/n019003l.pfb", shadow = true}, true)
-	end
+	local font = historyFont(Configuration.chatFontSize, monospaced)
 	local HistoryTextBox = EmojiTextBox or TextBox
 	self.tbHistory = HistoryTextBox:New {
 		x = 0,
@@ -125,11 +128,7 @@ function Console:init(channelName, sendMessageListener, noHistoryLoad, onResizeF
 			self.btnEmojiPicker.font = Configuration:GetFont(value, "console_emoji_button_" .. value, {font = "fonts/n019003l.pfb", shadow = true}, true)
 			self.btnEmojiPicker:Invalidate()
 
-			if monospaced then
-				self.tbHistory.font = Configuration:GetFont(Configuration.chatFontSize, "consoleMono_" .. Configuration.chatFontSize, {font = "fonts/monospaced/SourceCodePro-Medium.otf", shadow = true}, true)
-			else
-				self.tbHistory.font = Configuration:GetFont(Configuration.chatFontSize, "console_" .. Configuration.chatFontSize, {font = "fonts/n019003l.pfb", shadow = true}, true)
-			end
+			self.tbHistory.font = historyFont(value, monospaced)
 			self.tbHistory:UpdateLayout()
 		end
 	end
@@ -411,6 +410,7 @@ end
 function Console:AddMessage(message, userName, dateOverride, color, thirdPerson, nameColor, nameTooltip, supressNameClick)
 	nameColor = nameColor or "\255\50\160\255"
 	nameTooltip = nameTooltip or (userName and (self.isBattleChat and Configuration.USER_MP_TOOLTIP_PREFIX or  Configuration.USER_CH_TOOLTIP_PREFIX) .. userName)
+	if color and color == Configuration.warningColor then color = "\255\255\195\115" end
 
 	local txt = ""
 	local whiteText = ""
@@ -442,7 +442,7 @@ function Console:AddMessage(message, userName, dateOverride, color, thirdPerson,
 		end
 		-- FIXME: the input "date" should ideally be a table so we can coerce the format
 		local currentDate = timeOverride or os.date(self.dateFormat)
-		txt = txt .. "\255\128\128\128[" .. currentDate .. "] "
+		txt = txt .. "\255\171\161\146[" .. currentDate .. "] "
 		whiteText = whiteText .. "[" .. currentDate .. "] "
 		if color ~= nil then
 			txt = txt .. color

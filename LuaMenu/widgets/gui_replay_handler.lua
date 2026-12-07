@@ -837,6 +837,16 @@ end
 -- External Interface
 
 local ReplayHandler = {}
+local replayInfoListeners = {}
+
+-- Other views can read parser replies before the replay list reshapes players.
+function ReplayHandler.AddInfoListener(listener)
+	replayInfoListeners[listener] = true
+end
+
+function ReplayHandler.RemoveInfoListener(listener)
+	replayInfoListeners[listener] = nil
+end
 
 function ReplayHandler.GetControl()
 
@@ -858,6 +868,10 @@ function ReplayHandler.GetControl()
 end
 
 function ReplayHandler.ReadReplayInfoDone(path, engine, game, map, players, time, winningAllyTeamIds)
+	for listener in pairs(replayInfoListeners) do
+		local ok, err = pcall(listener, path, engine, game, map, players, time, winningAllyTeamIds)
+		if not ok then Spring.Log("ReplayHandler", LOG.WARNING, "Replay info listener failed: " .. tostring(err)) end
+	end
 	local Configuration = WG.Chobby.Configuration
 	if Configuration.debugMode then
 		Spring.Echo("ReplayHandler: ReadReplayInfoDone called for", path)

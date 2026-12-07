@@ -576,21 +576,19 @@ function DrawComboBox(self)
 end
 
 function DrawEditBox(obj)
-	local skLeft, skTop, skRight, skBottom = unpack4(obj.tiles)
-
-	gl.Color(obj.backgroundColor)
-	local tw, th = TextureHandler.LoadTexture(0, obj.TileImageBK, obj)
-	gl.BeginEnd(GL.TRIANGLE_STRIP, _DrawTiledTexture, 0, 0, obj.width, obj.height,  skLeft, skTop, skRight, skBottom, tw, th)
-	--gl.Texture(0, false)
-
-	if obj.state.focused or obj.state.hovered then
-		gl.Color(obj.focusColor)
+	if obj.DrawEntrySurface then
+		obj:DrawEntrySurface()
 	else
-		gl.Color(obj.borderColor)
+		local skLeft, skTop, skRight, skBottom = unpack4(obj.tiles)
+		gl.Color(obj.backgroundColor)
+		local tw, th = TextureHandler.LoadTexture(0, obj.TileImageBK, obj)
+		gl.BeginEnd(GL.TRIANGLE_STRIP, _DrawTiledTexture, 0, 0, obj.width, obj.height, skLeft, skTop, skRight, skBottom, tw, th)
+		local border = (obj.state.focused or obj.state.hovered) and obj.focusColor or obj.borderColor
+		gl.Color(border)
+		tw, th = TextureHandler.LoadTexture(0, obj.TileImageFG, obj)
+		gl.BeginEnd(GL.TRIANGLE_STRIP, _DrawTiledTexture, 0, 0, obj.width, obj.height, skLeft, skTop, skRight, skBottom, tw, th)
+		gl.Texture(0, false)
 	end
-	local tw, th = TextureHandler.LoadTexture(0, obj.TileImageFG, obj)
-	gl.BeginEnd(GL.TRIANGLE_STRIP, _DrawTiledTexture, 0, 0, obj.width, obj.height,  skLeft, skTop, skRight, skBottom, tw, th)
-	gl.Texture(0, false)
 
 	local text = obj.text and tostring(obj.text)
 		if text and obj.textEditing then
