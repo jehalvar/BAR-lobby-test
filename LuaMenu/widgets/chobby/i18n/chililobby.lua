@@ -317,7 +317,7 @@ return {
 		ShowhiddenModopions = "Show Hidden Modoptions",
 		ShowhiddenTooltip = "WARNING: Hidden options may not work. Rearranges Tabs",
 		animate_lobby = "Lobby animations",
-		animate_lobby_tooltip = "Toggles lobby animations, it doesnt do very much, best to ignore this unless you are experiencing issues",
+		animate_lobby_tooltip = "Play short animations when switching tabs or selecting a featured room.",
 		account = "Account",
 		displayBots = "Show channel bots",
 		displayBots_tooltip = "Shows various bots (TS ranking bot SLDB, battleroom host bots, user account management bots) in the chat channels if you need to interacti with them (you dont, unless you are developing)",

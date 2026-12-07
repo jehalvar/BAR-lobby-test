@@ -1,9 +1,9 @@
 Console = LCS.class{}
 
 local function historyFont(size, monospaced)
-	local path = monospaced and "fonts/monospaced/SourceCodePro-Medium.otf" or "fonts/n019003l.pfb"
+	local path = monospaced and "fonts/JetBrainsMono-Regular.ttf" or Configuration.fontName
 	local key = monospaced and "console_history_mono" or "console_history"
-	return Configuration:GetFont(size, key, {font = path, color = {0.97, 0.94, 0.89, 1}}, true)
+	return Configuration:GetFont(size, key, {font = path, color = Configuration.fontPalette.ink}, true)
 end
 
 function Console:init(channelName, sendMessageListener, noHistoryLoad, onResizeFunc, isBattleChat, monospaced)
@@ -45,7 +45,7 @@ function Console:init(channelName, sendMessageListener, noHistoryLoad, onResizeF
 		bottom = composerHeight + 10,
 		verticalSmartScroll = true,
 		-- Chat history includes embedded colors supplied by lobby messages.
-		backgroundColor = {0.12, 0.10, 0.08, 1},
+		backgroundColor = Configuration.fontPalette.canvas,
 	}
 
 	local font = historyFont(Configuration.chatFontSize, monospaced)
@@ -87,8 +87,8 @@ function Console:init(channelName, sendMessageListener, noHistoryLoad, onResizeF
 		height = composerHeight,
 		right = emojiInset + emojiWidth + 3,
 		text = "",
-		objectOverrideFont = Configuration:GetFont(Configuration.chatFontSize, "console_" .. Configuration.chatFontSize, {font = "fonts/n019003l.pfb", shadow = true}, true),
-		objectOverrideHintFont = Configuration:GetHintFont(Configuration.chatFontSize, "console_" .. Configuration.chatFontSize, {font = "fonts/n019003l.pfb", shadow = true}, true),
+		objectOverrideFont = Configuration:GetFont(Configuration.chatFontSize, "console", nil, true),
+		objectOverrideHintFont = Configuration:GetHintFont(Configuration.chatFontSize, "console", nil, true),
 		hint = showSend and i18n("type_here_to_chat") or nil,
 	}
 
@@ -102,7 +102,7 @@ function Console:init(channelName, sendMessageListener, noHistoryLoad, onResizeF
 		padding = {0, 0, 0, 0},
 		caption = emojiButtonImage and "" or ((ChatEmojis and ChatEmojis.aliases.smile) or ":)"),
 		tooltip = "Emoji",
-		objectOverrideFont = Configuration:GetFont(Configuration.chatFontSize, "console_emoji_button_" .. Configuration.chatFontSize, {font = "fonts/n019003l.pfb", shadow = true}, true),
+		objectOverrideFont = Configuration:GetFont(Configuration.chatFontSize, "console_emoji_button", nil, true),
 		OnClick = {
 			function()
 				self:ToggleEmojiPicker()
@@ -123,9 +123,10 @@ function Console:init(channelName, sendMessageListener, noHistoryLoad, onResizeF
 
 	local function onConfigurationChange(listener, key, value)
 		if key == "chatFontSize" then
-			self.ebInputText.font = Configuration:GetFont(value, "console_" .. value, {font = "fonts/n019003l.pfb", shadow = true}, true)
+			self.ebInputText.font = Configuration:GetFont(value, "console", nil, true)
+			self.ebInputText.hintFont = Configuration:GetHintFont(value, "console", nil, true)
 			self.ebInputText:UpdateLayout()
-			self.btnEmojiPicker.font = Configuration:GetFont(value, "console_emoji_button_" .. value, {font = "fonts/n019003l.pfb", shadow = true}, true)
+			self.btnEmojiPicker.font = Configuration:GetFont(value, "console_emoji_button", nil, true)
 			self.btnEmojiPicker:Invalidate()
 
 			self.tbHistory.font = historyFont(value, monospaced)

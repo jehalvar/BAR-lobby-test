@@ -70,8 +70,8 @@ local function click(control)
     if not control.enabled then return false end
     emit(control, 'OnClick'); return true
 end
-local function tick()
-    now = now + 1.1; active:Update()
+local function tick(seconds)
+    now = now + (seconds or 1.1); active:Update()
 end
 local function network()
     networkAttempts = networkAttempts + 1
@@ -199,11 +199,19 @@ active:Shutdown(); boot({version = 2, profiles = {}})
 check(#active:GetConfigData().profiles == 0, 'An intentionally empty server list stays empty')
 active:Shutdown(); boot()
 
-click(caption('Preview')); tick()
+WG.Chobby.Configuration.animate_lobby = true
+click(caption('Preview')); tick(0.05)
 check(caption('Exit preview'), 'Preview can be toggled off')
-check(find(function(c) return c.text and c.text:find('SAMPLE PREVIEW', 1, true) end), 'Preview visibly identifies all data as sample data')
+check(textNode('SAMPLE ROOMS  /  SIGNED-OUT PREVIEW'), 'Preview visibly identifies all data as sample data')
+local featured = find(function(c) return c.name == 'community_feature_art' end)
+check(featured and featured.revealProgress > 0 and featured.revealProgress < 1, 'New featured map reveals over a short interval')
+tick(0.25)
+check(featured.revealProgress == 1, 'Featured map animation stops once the art is visible')
 check(networkAttempts == 0, 'Sample preview creates no live sessions')
-click(serverCard('SolarGang BAR Server')); tick()
+WG.Chobby.Configuration.animate_lobby = false
+click(serverCard('SolarGang BAR Server')); tick(0.03)
+featured = find(function(c) return c.name == 'community_feature_art' end)
+check(featured and not featured.revealProgress, 'With Lobby animations off the replacement map is immediately visible')
 check(not caption('Connect') and not caption('Edit'), 'Preview does not offer account or profile mutation controls')
 local roomCard = find(function(c)
     return c.kind == 'Button' and c.name and c.name:find('community_room_server.solargang.bar', 1, true)

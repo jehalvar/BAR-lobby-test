@@ -2,41 +2,71 @@
 -- Shared native Chili presentation for the community client.
 local Theme = {}
 
+local function rgb(hex, alpha)
+    local r = math.floor(hex / 65536) % 256
+    local g = math.floor(hex / 256) % 256
+    return {r / 255, g / 255, (hex % 256) / 255, alpha or 1}
+end
+
 local colors = {
-    canvas = {0.961, 0.941, 0.906, 1},
-    panel = {0.978, 0.959, 0.927, 1},
-    card = {0.992, 0.979, 0.949, 1},
-    edge = {0.758, 0.724, 0.654, 1},
-    ink = {0.129, 0.122, 0.114, 1},
-    muted = {0.341, 0.326, 0.284, 1},
-    accent = {0.659, 0.220, 0.047, 1},
-    onAccent = {1, 0.978, 0.938, 1},
-    mint = {0.250, 0.355, 0.236, 1},
-    warning = {0.541, 0.341, 0.083, 1},
-    danger = {0.620, 0.164, 0.132, 1},
+    canvas = rgb(0x060A10),
+    panel = rgb(0x0C141E),
+    card = rgb(0x101B27),
+    raised = rgb(0x152333),
+    edge = rgb(0x2A4358),
+    ink = rgb(0xE7F0F6),
+    muted = rgb(0x93A9BA),
+    accent = rgb(0x3CC6F4),
+    accentHi = rgb(0x8FE3FB),
+    onAccent = rgb(0x03141C),
+    mint = rgb(0x7CE4B2),
+    warning = rgb(0xFDC04C),
+    danger = rgb(0xFF7869),
 }
 Theme.Colors = colors
 
-local raised = {0.920, 0.905, 0.858, 1}
-local selected = {0.848, 0.851, 0.777, 1}
-local selectedEdge = {0.486, 0.522, 0.402, 1}
-local buttonHover = {0.879, 0.872, 0.813, 1}
-local buttonDown = {0.835, 0.813, 0.745, 1}
-local disabledFill = {0.881, 0.858, 0.811, 1}
-local disabledInk = {0.353, 0.324, 0.273, 1}
-local bannerFill = {0.879, 0.896, 0.827, 1}
-local topoContour = {0.290, 0.405, 0.262, 0.17}
+function Theme.UTF8Prefix(value, limit)
+    local nextByte = value:byte(limit + 1)
+    while limit > 0 and nextByte and nextByte >= 128 and nextByte < 192 do
+        limit = limit - 1
+        nextByte = value:byte(limit + 1)
+    end
+    return value:sub(1, limit)
+end
+
+function Theme.FitText(text, objectFont, width)
+    if not objectFont.GetTextWidth or type(width) ~= 'number' or objectFont:GetTextWidth(text) <= width then return text end
+    local low, high = 0, #text
+    while low < high do
+        local mid = math.floor((low + high + 1) / 2)
+        if objectFont:GetTextWidth(Theme.UTF8Prefix(text, mid) .. '...') <= width then low = mid else high = mid - 1 end
+    end
+    return Theme.UTF8Prefix(text, low) .. '...'
+end
+
+local raised = colors.raised
+local selected = rgb(0x0C2938)
+local selectedEdge = rgb(0x3B91AB)
+local buttonHover = rgb(0x1B3546)
+local buttonDown = rgb(0x0A1B27)
+local disabledFill = rgb(0x111C27)
+local disabledInk = rgb(0x8199AD)
+local gridInk = rgb(0x132331, 0.64)
+local cornerSteel = rgb(0x4A7089)
+local mapWash = rgb(0x090F17, 0.68)
+local transparent = rgb(0x090F17, 0)
 local white = {1, 1, 1, 1}
 
 local styles = {
     shell = {fill = colors.canvas, edge = colors.edge},
     panel = {fill = colors.panel, edge = colors.edge},
-    banner = {fill = bannerFill, edge = selectedEdge},
+    featured = {fill = colors.panel, edge = selectedEdge},
+    banner = {fill = colors.card, edge = colors.edge},
     card = {fill = colors.card, edge = colors.edge, hover = raised, pressed = buttonDown},
     selected = {fill = selected, edge = selectedEdge, hover = raised, pressed = buttonDown},
-    secondary = {fill = raised, edge = colors.edge, hover = buttonHover, pressed = buttonDown},
-    primary = {fill = colors.accent, edge = colors.accent, hover = {0.555, 0.174, 0.031, 1}, pressed = {0.448, 0.137, 0.026, 1}},
-    chip = {fill = buttonDown, edge = colors.edge, hover = buttonHover, pressed = raised},
+    secondary = {fill = raised, edge = cornerSteel, hover = buttonHover, pressed = buttonDown, cut = 7},
+    primary = {fill = colors.accent, edge = colors.accentHi, hover = colors.accentHi, pressed = rgb(0x26A9D2), cut = 8},
+    chip = {fill = buttonDown, edge = colors.edge, hover = buttonHover, pressed = raised, cut = 5},
     empty = {fill = colors.panel, edge = colors.edge},
 }
 
@@ -46,24 +76,33 @@ local function rect(color, left, top, right, bottom)
     gl.Rect(left, top, right, bottom)
 end
 
-local function drawContour(x, y, radiusX, radiusY, index)
-    for step = 0, 47 do
-        local angle = step * (math.pi / 24)
-        local wobble = 1 + 0.065 * math.sin(angle * 3 + index * 0.7) + 0.042 * math.cos(angle * 5 + index)
-        gl.Vertex(x + radiusX * math.cos(angle) * wobble, y + radiusY * math.sin(angle) * wobble)
-    end
+local function grid(width, height)
+    for x = 1, width - 1, 44 do rect(gridInk, x, 1, x + 1, height - 1) end
+    for y = 1, height - 1, 44 do rect(gridInk, 1, y, width - 1, y + 1) end
 end
 
-local function drawTopography(width, height)
-    if width < 220 or height < 44 then return end
-    local left, top, right, bottom = width * 0.54, 8, width - 12, height - 8
-    local x, y = (left + right) * 0.5, (top + bottom) * 0.5
-    local radiusX, radiusY = (right - left) * 0.41, (bottom - top) * 0.40
-    gl.Color(topoContour)
-    for index = 1, 5 do
-        local scale = index / 5
-        gl.BeginEnd(GL.LINE_LOOP, drawContour, x, y, radiusX * scale, radiusY * scale, index)
+local function cutRect(color, left, top, right, bottom, cut)
+    if right <= left or bottom <= top then return end
+    if cut <= 0 or right - left <= cut * 2 or bottom - top <= cut * 2 then
+        rect(color, left, top, right, bottom)
+        return
     end
+    gl.Color(color)
+    gl.BeginEnd(GL.TRIANGLE_FAN, function()
+        gl.Vertex(left + cut, top)
+        gl.Vertex(right, top)
+        gl.Vertex(right, bottom - cut)
+        gl.Vertex(right - cut, bottom)
+        gl.Vertex(left, bottom)
+        gl.Vertex(left, top + cut)
+    end)
+end
+
+local function brackets(width, height, leading, trailing)
+    rect(leading, 0, 0, 18, 2)
+    rect(leading, 0, 0, 2, 18)
+    rect(trailing, width - 18, height - 2, width, height)
+    rect(trailing, width - 2, height - 18, width, height)
 end
 
 local function drawSurface(control, style, interactive)
@@ -83,20 +122,21 @@ local function drawSurface(control, style, interactive)
             fill = palette.hover
         end
         if state.focused then
-            border = colors.mint
+            border = colors.warning
         elseif state.hovered and style ~= 'primary' then
             border = selectedEdge
         end
     end
 
     gl.Texture(false)
-    rect(border, 0, 0, width, height)
-    rect(fill, 1, 1, width - 1, height - 1)
-    if style == 'banner' then
-        drawTopography(width, height)
-    elseif style == 'card' or style == 'selected' then
-        local mark = control.serverMark or (style == 'selected' and colors.accent)
-        if mark then rect(mark, 1, 5, 4, height - 5) end
+    local cut = palette.cut or 0
+    cutRect(border, 0, 0, width, height, cut)
+    cutRect(fill, 1, 1, width - 1, height - 1, cut > 0 and cut - 1 or 0)
+    if style == 'shell' or style == 'banner' then
+        grid(width, height)
+    end
+    if style == 'featured' or style == 'selected' or (style == 'card' and (state.hovered or state.focused)) then
+        brackets(width, height, state.focused and colors.warning or colors.accent, cornerSteel)
     end
     gl.Color(white)
 end
@@ -119,6 +159,29 @@ local primaryText = fontColor(colors.onAccent)
 local secondaryText = fontColor(colors.ink)
 local disabledText = fontColor(disabledInk)
 
+local function fadeMap(width, height)
+    gl.Color(transparent)
+    gl.Vertex(0, height * 0.50)
+    gl.Vertex(width, height * 0.50)
+    gl.Color(mapWash)
+    gl.Vertex(width, height)
+    gl.Vertex(0, height)
+end
+
+function Theme.MapShade(control)
+    local width, height = control.width, control.height
+    local progress = control.revealProgress or 1
+    gl.Texture(false)
+    gl.BeginEnd(GL.QUADS, fadeMap, width, height)
+    if progress < 1 then
+        local remaining = 1 - progress
+        rect({0.024, 0.039, 0.063, 0.64 * remaining * remaining}, 0, 0, width, height)
+        rect({0.235, 0.776, 0.957, 0.77 * remaining}, 0, height - 2,
+            width * (1 - remaining * remaining * remaining), height)
+    end
+    gl.Color(white)
+end
+
 function Theme.Button(style)
     assert(styles[style], 'Unknown community lobby button: ' .. tostring(style))
     return function(control)
@@ -138,7 +201,7 @@ function Theme.Occupancy(ratio)
     return function(control)
         gl.Texture(false)
         rect(raised, 0, 0, control.width, control.height)
-        rect(colors.mint, 0, 0, control.width * fraction, control.height)
+        rect(colors.accent, 0, 0, control.width * fraction, control.height)
         gl.Color(white)
     end
 end

@@ -4,7 +4,7 @@
 local skin = {
   info = {
     name    = "Armada Blues",
-    version = "0.7",
+    version = "0.8",
     author  = "Moose and BAR-lobby-test contributors",
     --depend = {"Evolved",},
   }
@@ -12,11 +12,11 @@ local skin = {
 
 local palette = VFS.Include(LUA_DIRNAME .. "widgets/chobby/utilities/community_theme.lua", nil, VFS.RAW_FIRST).Colors
 local white = {1, 1, 1, 1}
-local selectedFill = {0.851, 0.855, 0.780, 1}
-local defaultFill = {0.952, 0.929, 0.886, 1}
-local mutedBorder = {0.69, 0.65, 0.58, 1}
-local entryBorder = {0.52, 0.48, 0.41, 1}
-local quietText = {0.40, 0.37, 0.33, 1}
+local selectedFill = {0.043, 0.153, 0.200, 1}
+local defaultFill = palette.card
+local mutedBorder = palette.edge
+local entryBorder = {0.290, 0.439, 0.537, 1}
+local quietText = palette.muted
 
 local function inlineColor(color)
   return string.char(255, math.floor(color[1]*255), math.floor(color[2]*255), math.floor(color[3]*255))
@@ -32,8 +32,45 @@ local function fillRect(color, x, y, right, bottom)
   gl.Rect(x, y, right, bottom)
 end
 
-local function flatFrame(width, height, fill, border)
+local function fillShape(color, x, y, right, bottom, cut)
+  if color[4] <= 0 or right <= x or bottom <= y then return end
+  if cut <= 0 then
+    fillRect(color, x, y, right, bottom)
+    return
+  end
+  fillRect(color, x + cut, y, right - cut, bottom)
+  fillRect(color, x, y + cut, x + cut, bottom)
+  fillRect(color, right - cut, y, right, bottom - cut)
+  gl.Color(color)
+  gl.BeginEnd(GL.TRIANGLES, function()
+    gl.Vertex(x + cut, y)
+    gl.Vertex(x + cut, y + cut)
+    gl.Vertex(x, y + cut)
+    gl.Vertex(right - cut, bottom)
+    gl.Vertex(right - cut, bottom - cut)
+    gl.Vertex(right, bottom - cut)
+  end)
+end
+
+local function flatFrame(width, height, fill, border, corner)
+  local cut = math.max(0, math.min(corner or 0, math.floor(math.min(width, height) / 2)))
   gl.Texture(false)
+  if cut > 0 then
+    fillShape(fill, 0, 0, width, height, cut)
+    if border[4] > 0 then
+      gl.Color(border)
+      gl.BeginEnd(GL.LINE_LOOP, function()
+        gl.Vertex(cut, 0.5)
+        gl.Vertex(width - 0.5, 0.5)
+        gl.Vertex(width - 0.5, height - cut)
+        gl.Vertex(width - cut, height - 0.5)
+        gl.Vertex(0.5, height - 0.5)
+        gl.Vertex(0.5, cut)
+      end)
+    end
+    gl.Color(white)
+    return
+  end
   if border[4] > 0 then
     fillRect(border, 0, 0, width, math.min(1, height))
     fillRect(border, 0, height - 1, width, height)
@@ -56,21 +93,23 @@ end
 local function drawFlatButton(control)
   local state = control.state
   local tint = control.backgroundColor
-  local primary = control.classname == "action_button" and isAccent(tint)
-  local border = palette.edge
-  local strength = 0.37
+  local class = control.classname
+  local primary = class == "action_button" and isAccent(tint) and not control.highlighted and not control.selected
+  local colored = class == "ready_button" or class == "positive_button" or class == "negative_button"
+  local border = colored and mixColors(mutedBorder, tint, 0.62) or mutedBorder
+  local strength = 0.21
   local text = control.caption
 
   if not state.enabled then
-    tint, border, strength = palette.muted, mutedBorder, 0.08
+    tint, border, strength = palette.canvas, mutedBorder, 0.41
     if text then text = inlineColor(quietText) .. text end
   elseif primary then
-    border = palette.accent
+    border = state.focused and palette.warning or palette.accent
     strength = 1
     if state.pressed then
-      tint = mixColors(tint, palette.ink, 0.22)
+      tint = mixColors(tint, palette.canvas, 0.16)
     elseif state.hovered or state.focused then
-      tint = mixColors(tint, palette.ink, 0.11)
+      tint = mixColors(tint, palette.ink, 0.22)
     end
     if text then text = inlineColor(palette.onAccent or white) .. text end
   elseif not control.suppressButtonReaction then
@@ -79,7 +118,7 @@ local function drawFlatButton(control)
       border = control.pressForegroundColor or palette.accent
       strength = 0.16
     elseif state.hovered or state.focused then
-      tint, border, strength = control.focusColor, palette.accent, 0.40
+      tint, border, strength = control.focusColor, state.focused and palette.warning or (colored and tint or palette.accent), 0.17
     elseif control.selected == true or state.selected then
       tint, border, strength = selectedFill, palette.accent, 0.75
     end
@@ -89,7 +128,7 @@ local function drawFlatButton(control)
   local fill = mixColors(defaultFill, tint, strength)
   fill[4] = control.backgroundColor[4]
   if fill[4] == 0 then border = {0, 0, 0, 0} end
-  flatFrame(control.width, control.height, fill, border)
+  flatFrame(control.width, control.height, fill, border, 5)
   local font = controlFont(control)
   if text and control.caption ~= "" and font and not control.noFont then
     font:Print(text, control.width * 0.5 + (tonumber(control.captionHorAlign) or 0),
@@ -97,9 +136,16 @@ local function drawFlatButton(control)
   end
 end
 
-local function drawPaperEditSurface(control)
+local function setReadyTint(control, tint)
+  control.backgroundColor = tint
+  control.focusColor = tint
+  control.borderColor = tint
+  control:Invalidate()
+end
+
+local function drawEntrySurface(control)
   local state = control.state
-  local border = (state.focused or state.hovered) and control.focusColor or control.borderColor
+  local border = state.focused and palette.warning or (state.hovered and control.focusColor or control.borderColor)
   flatFrame(control.width, control.height, control.backgroundColor, border)
 end
 
@@ -229,7 +275,15 @@ end
 local function drawFlatWindow(control)
   local fill = control.backgroundColor
   if control.color then fill = mulColors(fill, control.color) end
-  flatFrame(control.width, control.height, fill, control.borderColor)
+  flatFrame(control.width, control.height, fill, control.borderColor, 8)
+  if control.borderColor[4] > 0 then
+    local width, height = control.width, control.height
+    if width >= 40 and height >= 24 then
+      fillRect(palette.accent, 8, 0, 22, 1)
+      fillRect(entryBorder, width - 22, height - 1, width - 8, height)
+      gl.Color(white)
+    end
+  end
   local font = controlFont(control)
   if control.caption and control.caption ~= "" and font and not control.noFont then
     font:Print(control.caption, control.width * 0.5, 9, "center")
@@ -248,9 +302,9 @@ local function drawFlatTab(control)
   elseif state.selected then
     fill = selectedFill
   elseif state.hovered or state.focused then
-    fill = defaultFill
+    fill = mixColors(defaultFill, palette.accent, 0.12)
   end
-  flatFrame(control.width, control.height, fill, mutedBorder)
+  flatFrame(control.width, control.height, fill, state.focused and palette.warning or mutedBorder)
   if state.selected then
     fillRect(palette.accent, 1, math.max(1, control.height - 3), control.width - 1, control.height - 1)
     gl.Color(white)
@@ -370,22 +424,13 @@ skin.ready_button = {
   tiles = {40, 40, 40, 40},--// tile widths: left,top,right,bottom
   padding = {10, 10, 10, 10},
   StyleReady = function(self)
-    self.backgroundColor = {0.45, 1.0, 0.55, 0.75}
-    self.focusColor  = {0.1, 1.0, 0.1, 1.0}
-    self.borderColor = {0.0, 1.0, 0.0, 0.67}
-    self:Invalidate()
+    setReadyTint(self, palette.mint)
   end,
   StyleUnready = function(self)
-    self.backgroundColor = {0.85, 0.8, 0.55, 0.75}
-    self.focusColor  = {1.0, 1.0, 0.1, 1.0}
-    self.borderColor = {0.8, 0.8, 0.0, 0.67}
-    self:Invalidate()
+    setReadyTint(self, palette.warning)
   end,
   StyleOff = function(self)
-    self.backgroundColor = {0.3, 0.3, 0.3, 0.75}
-    self.focusColor  = {0.8, 0.8, 0.8, 1.0}
-    self.borderColor = {0.8, 0.8, 0.8, 0.67}
-    self:Invalidate()
+    setReadyTint(self, palette.muted)
   end,
 
   DrawControl = DrawButton,
@@ -892,11 +937,10 @@ skin.tabbaritem = {
 
 skin.control = skin.general
 
--- Keep the original skin's metrics and native drawing for editable text and
--- image-backed affordances. Repaint only the common rectangular surfaces.
+-- Keep the original metrics and native text editing while drawing the new surfaces.
 skin.general.focusColor = palette.accent
 skin.general.borderColor = palette.edge
-skin.general.font.font = "fonts/Poppins-Regular.otf"
+skin.general.font.font = "fonts/IBMPlexSans-Regular.ttf"
 skin.general.font.color = palette.ink
 skin.general.font.shadow = false
 
@@ -930,9 +974,9 @@ skin.editbox.backgroundColor = palette.card
 skin.editbox.focusColor = palette.accent
 skin.editbox.borderColor = entryBorder
 skin.editbox.cursorColor = palette.accent
-skin.editbox.selectionColor = {0.85, 0.52, 0.30, 0.24}
-skin.editbox.DrawEntrySurface = drawPaperEditSurface
-skin.textbox.DrawEntrySurface = drawPaperEditSurface
+skin.editbox.selectionColor = {0.235, 0.776, 0.957, 0.30}
+skin.editbox.DrawEntrySurface = drawEntrySurface
+skin.textbox.DrawEntrySurface = drawEntrySurface
 for _, class in ipairs({"editbox", "textbox"}) do
   skin[class].hintFont.font = skin.general.font.font
   skin[class].hintFont.color = palette.muted

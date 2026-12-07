@@ -18,43 +18,36 @@ local preview, previewRecords, search, previewButton, addButton, waitingButton
 local layout, roomCount, roomCards, selectedCard
 local roomLimit, requireSelection = 30, false
 local lastServers, lastRooms, lastDetails, lastConnection, lastConnectionLobby
+local featuredKey, featureReveal
+local FEATURE_REVEAL_SECONDS = 0.20
 local dirty, refresh, lastTimer = true, 0, Spring.GetTimer()
-local MUTED, ACCENT = C.muted, C.mint
+local MUTED, ACCENT = C.muted, C.accentHi
 local open, render, profileForm
 
-local function utf8Prefix(value, limit)
-    local nextByte = value:byte(limit + 1)
-    while nextByte and nextByte >= 128 and nextByte < 192 do
-        limit = limit - 1
-        nextByte = value:byte(limit + 1)
-    end
-    return value:sub(1, limit)
-end
 local function clean(value, limit)
-    return utf8Prefix(tostring(value or ''):gsub('\255...', ''):gsub('[%c]', ' '), limit or 200)
+    return Theme.UTF8Prefix(tostring(value or ''):gsub('\255...', ''):gsub('[%c]', ' '), limit or 200)
 end
-local function font(size, color)
-    local key = color == MUTED and 'muted' or color == ACCENT and 'mint' or color == C.warning and 'warning' or color == C.danger and 'danger' or 'ink'
-    return WG.Chobby.Configuration:GetFont(size or 14, 'community_' .. key, {color = color or C.ink,
-        font = (size or 14) >= 16 and 'fonts/Poppins-Medium.otf' or 'fonts/Poppins-Regular.otf'}, true)
+local fontFiles = {
+    body = 'fonts/IBMPlexSans-Regular.ttf',
+    display = 'fonts/ChakraPetch-SemiBold.ttf',
+    mono = 'fonts/JetBrainsMono-Regular.ttf',
+}
+local colorKeys = {[MUTED] = 'muted', [ACCENT] = 'cyan', [C.mint] = 'mint', [C.warning] = 'amber', [C.danger] = 'danger'}
+local function font(size, color, family)
+    local rawSize = size or 14
+    family = family or (rawSize >= 16 and 'display' or 'body')
+    return WG.Chobby.Configuration:GetFont(rawSize, 'community_' .. family .. '_' .. (colorKeys[color] or 'ink'),
+        {color = color or C.ink, font = fontFiles[family]}, true)
 end
-local function fit(text, objectFont, width)
-    if not objectFont.GetTextWidth or type(width) ~= 'number' or objectFont:GetTextWidth(text) <= width then return text end
-    local low, high = 0, #text
-    while low < high do
-        local mid = math.floor((low + high + 1) / 2)
-        if objectFont:GetTextWidth(utf8Prefix(text, mid) .. '...') <= width then low = mid else high = mid - 1 end
-    end
-    return utf8Prefix(text, low) .. '...'
-end
-local function label(parent, text, x, y, width, height, color, size)
+local function label(parent, text, x, y, width, height, color, size, family)
     if size and size <= 3 then size = ({14, 19, 26})[size] end
     return WG.Chili.TextBox:New{parent = parent, text = text, x = x, y = y, width = width,
-        height = height or 24, autoHeight = false, objectOverrideFont = font(size, color),
+        height = height or 24, autoHeight = false, objectOverrideFont = font(size, color, family),
         noFont = false, HitTest = function() return false end}
 end
-local function line(parent, text, x, y, width, color, size)
-    return label(parent, fit(text, font(size, color), width - 3), x, y, width, (size or 14) + 10, color, size)
+local function line(parent, text, x, y, width, color, size, family)
+    return label(parent, Theme.FitText(text, font(size, color, family), width - 3), x, y, width, (size or 14) + 10,
+        color, size, family)
 end
 local function surface(class, parent, style, bounds)
     bounds.parent, bounds.DrawControl, bounds.drawcontrolv2 = parent, bounds.DrawControl or Theme.Surface(style), true
@@ -66,7 +59,7 @@ local function button(parent, caption, x, y, width, callback, options)
     options = options or {}
     options.parent, options.caption, options.x, options.y, options.width = parent, caption, x, y, width
     options.height = options.height or 36
-    options.objectOverrideFont, options.OnClick = font(13), {function(control)
+    options.objectOverrideFont, options.OnClick = font(14, nil, 'display'), {function(control)
         if not control.state or control.state.enabled ~= false then callback() end
     end}
     options.noFont = caption == ''
@@ -265,7 +258,7 @@ local function roomState(battle)
     if battle.locked then return 'Locked', C.warning end
     if battle.isRunning then return 'In game', MUTED end
     if battle.passworded then return 'Password', C.warning end
-    return 'Waiting', ACCENT
+    return 'Waiting', C.mint
 end
 
 local function occupancy(parent, x, y, width, row)
@@ -273,22 +266,37 @@ local function occupancy(parent, x, y, width, row)
         DrawControl = Theme.Occupancy(row.players / math.max(row.maxPlayers, 1))})
 end
 
-local function mapPreview(parent, name, x, y, width, height)
+local function bundledArt(name)
     -- Only read bundled art. Listing rooms must not trigger downloads.
     local stem = clean(name):gsub(' ', '_')
-    if not stem:find('[\\/:]') then
-        local art = LUA_DIRNAME .. 'configs/gameConfig/byar/'
-        local path = art .. 'minimapOverride/' .. stem .. '.jpg'
-        if not (VFS.FileExists and VFS.FileExists(path)) then
-            path = art .. 'minimapThumbnail/' .. stem .. '.png'
-        end
-        if VFS.FileExists and VFS.FileExists(path) then
-            WG.Chili.Image:New{parent = parent, file = path, x = x, y = y, width = width, height = height,
-                keepAspect = false, crop = true, HitTest = function() return false end}
-            return
-        end
+    if not VFS.FileExists or stem:find('[\\/:]') then return end
+    local art = LUA_DIRNAME .. 'configs/gameConfig/byar/'
+    local path = art .. 'minimapOverride/' .. stem .. '.jpg'
+    if VFS.FileExists(path) then return path end
+    path = art .. 'minimapThumbnail/' .. stem .. '.png'
+    if VFS.FileExists(path) then return path end
+end
+
+local function mapPreview(parent, name, x, y, width, height, featured)
+    local path = bundledArt(name)
+    if path then
+        WG.Chili.Image:New{parent = parent, file = path, x = x, y = y, width = width, height = height,
+            keepAspect = false, crop = true, HitTest = function() return false end}
+    else
+        surface('Control', parent, 'banner', {x = x, y = y, width = width, height = height})
     end
-    surface('Control', parent, 'banner', {x = x, y = y, width = width, height = height})
+    return surface('Control', parent, 'banner', {name = featured and 'community_feature_art' or nil,
+        x = x, y = y, width = width, height = height, DrawControl = Theme.MapShade,
+        HitTest = function() return false end})
+end
+
+local function advanceFeature(dt)
+    if not featureReveal then return end
+    local reveal = featureReveal
+    local progress = WG.Chobby.Configuration.animate_lobby and math.min(1, reveal.revealProgress + dt / FEATURE_REVEAL_SECONDS) or 1
+    reveal.revealProgress = progress
+    reveal:Invalidate()
+    if progress >= 1 then featureReveal = nil end
 end
 
 local function setCardSelection(key)
@@ -320,7 +328,7 @@ local function drawServers(profiles, records, counts, total)
         local card = button(serverPanel, '', x, 0, width, function() setFilter(id) end,
             {name = 'community_server_' .. (id or 'all'), height = 42, style = filter == id and 'selected' or 'secondary', tooltip = tooltip})
         line(card, title, 10, 3, width - 18, nil, 13)
-        line(card, state, 10, 22, width - 18, MUTED, 10)
+        line(card, state, 10, 22, width - 18, MUTED, 10, 'mono')
         x = x + width + 6
     end
     tab('All servers', total .. (total == 1 and ' room' or ' rooms'))
@@ -393,7 +401,7 @@ local function drawRooms(rows, connected)
     local columnCount, gap = layout.columns, 12
     local width = math.floor((layout.width - (columnCount - 1) * gap) / columnCount)
     local imageHeight = layout.columns == 1 and 104 or 130
-    local height = imageHeight + 94
+    local height = imageHeight + 98
     for i = 1, shown do
         local row, b = rows[i], rows[i].battle
         local x = ((i - 1) % columnCount) * (width + gap)
@@ -404,12 +412,13 @@ local function drawRooms(rows, connected)
         end, {name = 'community_room_' .. row.key, height = height, style = 'card',
             tooltip = clean(b.title) .. '\n' .. clean(b.mapName) .. '\n' .. clean(row.serverID)})
         roomCards[row.key] = card
-        mapPreview(card, b.mapName, 1, 1, width - 2, imageHeight)
-        line(card, clean(row.serverName), 13, imageHeight + 9, width - 26, ACCENT, 11)
-        line(card, clean(b.title), 13, imageHeight + 29, width - 26, nil, 17)
+        mapPreview(card, b.mapName, 6, 6, width - 12, imageHeight)
+        line(card, clean(row.serverName), 13, imageHeight + 13, width - 26, ACCENT, 11, 'mono')
+        line(card, clean(b.title), 13, imageHeight + 30, width - 26, nil, 19)
         local state, stateColor = roomState(b)
-        line(card, row.players .. ' / ' .. row.maxPlayers .. ' players  /  ' .. state, 13, imageHeight + 56,
-            width - 26, stateColor, 12)
+        line(card, row.players .. ' / ' .. row.maxPlayers .. ' players  /  ' .. state, 13, imageHeight + 58,
+            width - 26, stateColor, 11, 'mono')
+        occupancy(card, 13, imageHeight + 81, width - 26, row)
     end
     local gridHeight = math.ceil(shown / columnCount) * (height + gap)
     if shown < #rows then
@@ -454,15 +463,21 @@ local function drawDetails(picked, records, connected, rows)
     local signature = table.concat(parts, '\0')
     if signature == lastDetails then return end
     lastDetails = signature
+    featureReveal = nil
     details:ClearChildren()
     local width, height = layout.width, layout.heroHeight
     local split = layout.split
-    local artWidth = split and math.floor(width * 0.61) or width - 2
-    local artHeight = split and height - 2 or 128
-    local x = split and artWidth + 19 or 16
-    local y = split and 16 or artHeight + 12
-    local textWidth = width - x - 16
-    mapPreview(details, b and b.mapName or 'Supreme Isthmus v2.1', 1, 1, artWidth, artHeight)
+    local artWidth = split and math.floor(width * 0.59) or width - 16
+    local artHeight = split and height - 16 or 125
+    local x = split and artWidth + 30 or 16
+    local y = split and 21 or artHeight + 17
+    local textWidth = width - x - 22
+    local art = mapPreview(details, b and b.mapName or 'Supreme Isthmus v2.1', 8, 8, artWidth, artHeight, true)
+    local key = b and picked.key or false
+    if key ~= featuredKey and WG.Chobby.Configuration.animate_lobby then
+        art.revealProgress, featureReveal = 0, art
+    end
+    featuredKey = key
 
     if not picked then
         local heading = connected == 0 and 'Your next game starts here' or 'Select a room to see its details'
@@ -479,11 +494,12 @@ local function drawDetails(picked, records, connected, rows)
     local reason = preview and 'Sample room' or (p.customContent and 'Browse only' or (b.locked and 'Room locked'
         or (manager.pending and 'Switching...' or nil)))
     local caption = reason or (b.isRunning and 'Join / spectate' or 'Join room')
-    line(details, clean(picked.serverName), x, y, textWidth, ACCENT, 13)
-    line(details, clean(b.title), x, y + 29, textWidth, nil, split and 27 or 20)
+    line(details, clean(picked.serverName), x, y, textWidth, ACCENT, 11, 'mono')
+    local title = line(details, clean(b.title), x, y + 24, textWidth, nil, split and 30 or 22)
+    title.tooltip = clean(b.title)
     line(details, clean(b.mapName), x, y + 68, textWidth, MUTED, 13)
     line(details, picked.players .. ' / ' .. picked.maxPlayers .. ' players  /  ' .. state,
-        x, y + 91, textWidth, color, 12)
+        x, y + 92, textWidth, color, 11, 'mono')
     if split then occupancy(details, x, y + 120, textWidth, picked) end
     if b.passworded and split then
         line(details, 'Password required', x, y + 135, textWidth, C.warning, 11)
@@ -508,7 +524,7 @@ render = function()
     end
     if not picked and not requireSelection then picked = rows[1] end
 
-    countLabel:SetText(preview and 'SAMPLE PREVIEW  /  No server connection required' or
+    countLabel:SetText(preview and 'SAMPLE ROOMS  /  SIGNED-OUT PREVIEW' or
         ('%d servers connected  /  %d rooms available'):format(connected, #allRows))
     roomCount:SetText(('Rooms (%d)'):format(#rows))
     previewButton:SetCaption(preview and 'Exit preview' or 'Preview')
@@ -532,7 +548,7 @@ local function buildLayout(sw, sh)
     local w = math.min(sw - 40, 1560)
     local x = math.floor((sw - w) / 2) - 5
     local split = w >= 660
-    local heroHeight = split and 244 or 310
+    local heroHeight = split and 258 or 310
     local inlineFilters = w >= 1030
     local filtersY = heroHeight + 129
     local gridY = filtersY + (inlineFilters and 68 or 112)
@@ -556,8 +572,8 @@ local function buildLayout(sw, sh)
     local shift = heroY - 96
     gridY, filtersY = gridY + shift, filtersY + shift
     layout.gridY = gridY
-    line(document, 'Find your next battle', 0, 9, titleWidth, nil, stackedHeader and 25 or 37)
-    countLabel = label(document, '', 0, stackedHeader and 39 or 57, titleWidth, 23, ACCENT, 12)
+    line(document, 'Find your next battle', 0, 8, titleWidth, nil, stackedHeader and 28 or 44)
+    countLabel = label(document, '', 0, stackedHeader and 43 or 64, titleWidth, 23, ACCENT, 11, 'mono')
     local buttonsX = stackedHeader and 0 or w - controlsWidth
     button(document, 'Connection info', buttonsX, buttonY, 112, connectionInfo, {height = 32})
     previewButton = button(document, 'Preview', buttonsX + 119, buttonY, 94, function() setPreview(not preview) end, {height = 32})
@@ -565,8 +581,8 @@ local function buildLayout(sw, sh)
         button(document, 'Close', buttonsX + 220, buttonY, 65, function() window:Dispose() end, {height = 32})
     end
 
-    details = surface('Panel', document, 'card', {x = 0, y = heroY, width = w, height = heroHeight})
-    roomCount = label(document, '', 0, heroY + heroHeight + 6, w, 30, nil, 20)
+    details = surface('Panel', document, 'featured', {x = 0, y = heroY, width = w, height = heroHeight})
+    roomCount = label(document, '', 0, heroY + heroHeight + 6, w, 32, nil, 22)
     local serverWidth = w - (inlineFilters and 430 or 113)
     serverPanel = WG.Chili.ScrollPanel:New{parent = document, x = 0, y = filtersY + 9, width = serverWidth,
         height = 56, padding = {0, 0, 0, 0}, backgroundColor = {0, 0, 0, 0}, borderColor = {0, 0, 0, 0}, verticalScrollbar = false}
@@ -600,6 +616,7 @@ end
 local function onDispose()
     closeForm()
     window, page, document, roomPanel, serverPanel, layout = nil, nil, nil, nil, nil, nil
+    featuredKey, featureReveal = nil, nil
     embedded = false
 end
 
@@ -650,6 +667,7 @@ function widget:Update()
         dirty, refresh = false, 0
         render()
     end
+    advanceFeature(dt)
 end
 function widget:GetConfigData()
     if manager then return {version = 2, profiles = manager:Profiles()} end

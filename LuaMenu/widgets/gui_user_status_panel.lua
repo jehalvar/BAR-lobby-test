@@ -33,7 +33,7 @@ local ONLINE_COUNT_GAP   = 10
 local ONLINE_COUNT_X     = USER_STATUS_X + USER_STATUS_WIDTH + ONLINE_COUNT_GAP
 local ONLINE_COUNT_Y     = 54
 local ONLINE_COUNT_UPDATE_INTERVAL = 60
-local STATUS_MUTED_COLOR = "\255\94\87\75"
+local STATUS_MUTED_COLOR = "\255\147\169\186"
 
 --------------------------------------------------------------------------------
 --------------------------------------------------------------------------------

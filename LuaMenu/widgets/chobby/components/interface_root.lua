@@ -12,15 +12,43 @@ function GetInterfaceRoot()
     local activeSection, activeRoute
     local layout
 
-    local function shellFont(size, tint)
-        return Configuration:GetFont(size, 'field_shell_' .. tint, {color = colors[tint]})
+    local displayFont = 'fonts/ChakraPetch-SemiBold.ttf'
+    local dataFont = 'fonts/JetBrainsMono-Regular.ttf'
+    local function shellFont(size, tint, face)
+        return Configuration:GetFont(size, 'field_shell_' .. tint .. (face or ''), {color = colors[tint], font = face})
+    end
+
+    local function drawRect(tint, left, top, right, bottom)
+        gl.Color(tint)
+        gl.Rect(left, top, right, bottom)
+    end
+
+    -- Sample only the active transitions during Chili's normal draw pass. Navigation
+    -- targets stay in place, and the same setting as the rest of the lobby stops motion.
+    local function transitionValue(transition)
+        if transition.started then
+            local elapsed = Spring.DiffTimers(Spring.GetTimer(), transition.started)
+            if Configuration.animate_lobby and elapsed < transition.seconds then
+                local remaining = 1 - math.max(0, elapsed) / transition.seconds
+                return transition.target + (transition.from - transition.target) * remaining^3
+            end
+            transition.started = nil
+        end
+        return transition.target
+    end
+
+    local function retarget(transition, target)
+        if transition.target == target then return end
+        transition.from = transitionValue(transition)
+        transition.target = target
+        transition.started = Configuration.animate_lobby and transition.from ~= nil and Spring.GetTimer() or nil
     end
 
     local function control(parent, name, style)
+        local draw = type(style) == 'function' and style or style and Theme.Surface(style)
         return Control:New{
             parent = parent, name = name, x = 0, y = 0, width = 32, height = 32,
-            padding = {0, 0, 0, 0}, drawcontrolv2 = style and true or nil,
-            DrawControl = style and Theme.Surface(style) or nil,
+            padding = {0, 0, 0, 0}, drawcontrolv2 = draw and true or nil, DrawControl = draw,
         }
     end
 
@@ -34,9 +62,11 @@ function GetInterfaceRoot()
 
     local ingameInterfaceHolder = rootHolder('ingameInterfaceHolder')
     ingameInterfaceHolder:Hide()
+    local drawCanvas = Theme.Surface('shell')
     local lobbyInterfaceHolder = rootHolder('lobbyInterfaceHolder', function(obj)
+        if not showTopBar then return drawCanvas(obj) end
         gl.Texture(false)
-        gl.Color(colors.canvas[1], colors.canvas[2], colors.canvas[3], showTopBar and 0.96 or 1)
+        gl.Color(colors.canvas[1], colors.canvas[2], colors.canvas[3], 0.96)
         gl.Rect(0, 0, obj.width, obj.height)
         gl.Color(1, 1, 1, 1)
     end)
@@ -48,8 +78,15 @@ function GetInterfaceRoot()
 
     local topBar = control(lobbyInterfaceHolder, 'holder_topBar', 'panel')
     topBar:Hide()
-    local header = control(lobbyInterfaceHolder, 'fieldGuideHeader', 'panel')
-    local mainNav = control(header, 'fieldGuideNavigation')
+    local drawHeaderSurface = Theme.Surface('panel')
+    local header = control(lobbyInterfaceHolder, 'fieldGuideHeader', function(obj)
+        drawHeaderSurface(obj)
+        local y = obj.height - 2
+        drawRect(colors.accent, 0, y, 56, y + 2)
+        gl.Color(colors.accent[1], colors.accent[2], colors.accent[3], 0.24)
+        gl.Rect(56, y, 148, y + 2)
+        gl.Color(1, 1, 1, 1)
+    end)
     local statusWindow = control(header, 'holder_status')
     statusWindow:AddChild(WG.UserStatusPanel.GetControl())
     local subnav = control(lobbyInterfaceHolder, 'fieldGuideSubnavigation')
@@ -69,7 +106,7 @@ function GetInterfaceRoot()
     Label:New{
         parent = footer, x = '42%', y = 5, right = 16, height = 23,
         caption = build .. '  /  Engine ' .. Configuration:GetTruncatedEngineVersion(),
-        align = 'right', objectOverrideFont = shellFont(1, 'muted'),
+        align = 'right', objectOverrideFont = shellFont(1, 'muted', dataFont),
     }
 
     local function button(parent, caption, callback, size, mode)
@@ -91,8 +128,16 @@ function GetInterfaceRoot()
 
     local exitButton = button(footer, i18n('exit'), askToExit, 1)
     local brand = button(header, 'BAR COMMUNITY', function() external.OpenFieldGuide() end, 3)
+    local brandFont = shellFont(3, 'ink', displayFont)
     brand.DrawControl = function(obj)
-        obj.font:DrawInBox(obj.caption, 0, 0, obj.width, obj.height, 'left', 'center')
+        gl.Texture(false)
+        local y = math.floor((obj.height - 16) / 2)
+        drawRect(colors.accent, 0, y, 15, y + 2)
+        drawRect(colors.accent, 0, y + 2, 2, y + 16)
+        drawRect(colors.accent, 5, y + 9, 15, y + 11)
+        drawRect(colors.accent, 5, y + 11, 7, y + 16)
+        gl.Color(1, 1, 1, 1)
+        brandFont:DrawInBox(obj.caption, 25, 0, obj.width - 25, obj.height, 'left', 'center')
     end
     brand.tooltip = 'Find a battle'
 
@@ -135,7 +180,45 @@ function GetInterfaceRoot()
     }
     local routeGroups, handlers, tabsBySection, navButtons = {}, {}, {}, {}
     local activity, activityPriority = {}, {}
-    local drawActiveTab, drawTab = Theme.Button('primary'), Theme.Button('card')
+    local navLight = shellFont(2, 'accentHi', displayFont)
+    local navInk = shellFont(2, 'ink', displayFont)
+    local navMuted = shellFont(2, 'muted', displayFont)
+    local navIndicator = {seconds = 0.19}
+    local mainNav = control(header, 'fieldGuideNavigation', function(obj)
+        local index = transitionValue(navIndicator)
+        if index == nil then return end
+        local slot = obj.width / #sections
+        local left = math.floor(index * slot) + 10
+        local right = left + math.max(0, math.floor(slot) - 26)
+        local y = obj.height - 4
+        gl.Texture(false)
+        gl.Color(colors.accent[1], colors.accent[2], colors.accent[3], 0.15)
+        gl.Rect(left - 2, y - 2, right + 2, y + 4)
+        drawRect(colors.accent, left, y, right, y + 2)
+        gl.Color(1, 1, 1, 1)
+    end)
+
+    local function drawNavButton(obj)
+        local state = obj.state or {}
+        local glow = obj.navActive and 0.15 or transitionValue(obj.navHover) * 0.10
+        gl.Texture(false)
+        if state.pressed then glow = 0.23 end
+        if glow > 0 then
+            gl.Color(colors.accent[1], colors.accent[2], colors.accent[3], glow)
+            gl.Rect(0, 0, obj.width, obj.height)
+        end
+        if state.focused then
+            local focus = colors.warning
+            drawRect(focus, 0, 0, obj.width, 1)
+            drawRect(focus, 0, obj.height - 1, obj.width, obj.height)
+            drawRect(focus, 0, 0, 1, obj.height)
+            drawRect(focus, obj.width - 1, 0, obj.width, obj.height)
+        end
+        gl.Color(1, 1, 1, 1)
+        local font = obj.navActive and navLight or (state.hovered and navInk or navMuted)
+        font:DrawInBox(obj.caption:upper(), 4, 0, obj.width - 8, obj.height, 'center', 'center')
+    end
+
     local function refreshNav()
         for i, section in ipairs(sections) do
             local item = navButtons[i]
@@ -145,7 +228,8 @@ function GetInterfaceRoot()
                 count = count + (activity[route.name] or 0)
                 priority = math.max(priority, activityPriority[route.name] or 0)
             end
-            item.DrawControl = isActive and drawActiveTab or drawTab
+            item.navActive = isActive
+            if isActive then retarget(navIndicator, i - 1) end
             item:SetCaption(count > 0 and section.caption .. ' (' .. math.min(99, count) .. ')' or section.caption)
             item.tooltip = priority > 1 and 'New activity in ' .. section.caption or nil
             item:Invalidate()
@@ -216,7 +300,14 @@ function GetInterfaceRoot()
 
     for i, section in ipairs(sections) do
         local name = section.name
-        navButtons[i] = button(mainNav, section.caption, function() openSection(name) end, 2, 'card')
+        navButtons[i] = Button:New{
+            parent = mainNav, x = 0, y = 0, width = 64, height = 34, caption = section.caption,
+            padding = {0, 0, 0, 0}, drawcontrolv2 = true, DrawControl = drawNavButton,
+            objectOverrideFont = navMuted, navHover = {target = 0, seconds = 0.14},
+            OnClick = {function() openSection(name) end},
+            OnMouseOver = {function(obj) retarget(obj.navHover, 1) end},
+            OnMouseOut = {function(obj) retarget(obj.navHover, 0) end},
+        }
     end
 
     local battleStatusHolder = Control:New{name = 'battleTabHolder', padding = {0, 0, 0, 0}}
@@ -278,7 +369,7 @@ function GetInterfaceRoot()
         statusWindow:SetPos(screenWidth - inset - 350, 4, 350, 73)
 
         local navWidth = wide and math.min(720, screenWidth - 606) or headerWidth
-        mainNav:SetPos(wide and 222 or inset, wide and 21 or 75, navWidth, 35)
+        mainNav:SetPos(wide and 222 or inset, wide and 21 or 75, navWidth, 39)
         local step = navWidth / #sections
         for i, nav in ipairs(navButtons) do
             nav:SetPos(math.floor((i - 1)*step), 0, math.floor(step) - 6, 35)

@@ -58,7 +58,10 @@ for _, class in ipairs({"Control", "ScrollPanel", "Panel", "TextBox", "Button", 
         function props:SetVisibility(visible) self.visible = visible end
         function props:SetEnabled(enabled) self.enabled = enabled end
         function props:Invalidate() end
-        function props:SetPos() end
+        function props:SetPos(x, y, width, height)
+            self.x, self.y = x or self.x, y or self.y
+            self.width, self.height = width or self.width, height or self.height
+        end
         function props:ClearChildren() end
         controls[#controls + 1] = props
         return props
@@ -103,28 +106,38 @@ WG = {
 local originalOpen, originalRemove = io.open, os.remove
 io.open = function() return nil end
 os.remove = function(file) cleaned[file] = true end
-local empty = function() end
-local theme = {Colors = {}, Surface = function() return empty end, Button = function() return empty end}
+local theme = dofile("LuaMenu/widgets/chobby/utilities/community_theme.lua")
 local view = dofile("LuaMenu/widgets/chobby/components/player_profile.lua")(theme)
 view.OnParentPost[1]()
 assert(control("text", "Signed out") and not control("caption", "Load BAR history").enabled and #downloads == 0)
+assert(control("text", "SAVED ON THIS DEVICE") and control("text", "RANK LEVEL") and control("text", "OPENSKILL"))
+local content = control("name", "communityProfileContent")
+local rankTile = control("text", "RANK LEVEL").parent
+assert(rankTile.y == 19)
+content.OnResize[1](content, 540)
+assert(rankTile.y == 113 and rankTile.width < 260)
+content.OnResize[1](content, 1100)
+assert(rankTile.y == 19 and rankTile.width == 165)
 control("hint", "Player name in a saved replay"):SetText("An[Alias]")
 control("caption", "Search local").OnClick[1]()
 assert(replayRequests[1] == "demos/20261204_153407_Example.sdfz")
 onReplay(replayRequests[1], "recoil", "BAR", "Ridge", players, 356, {0})
 runDelay(0)
 assert(control("text", "Ridge") and control("text", "Win"))
+assert(control("text", "SHOWN 1  /  WINS 1  /  LOSSES 0").visible)
 view.OnOrphan[1]()
 assert(onReplay == nil)
 
 WG.LibLobby.lobby = account("server4.beyondallreason.info", 8200, true)
 view.OnParentPost[1]()
 assert(control("caption", "Load BAR history").enabled and #downloads == 0)
+assert(control("text", "4") and control("text", "17.3"))
 control("caption", "Load BAR history").OnClick[1]()
 local request = downloads[1]
 assert(#downloads == 1 and request.kind == "resource" and request.resource.extract == false)
 assert(request.resource.url == Player.OfficialHistoryURL(official) and request.name == request.resource.destination)
 assert(not control("caption", "Load BAR history").enabled)
+assert(control("text", "BAR LIVE SERVICES"))
 WG.LibLobby.lobby = account("solargang.example", 8200, true)
 request = downloads[1]
 downloadListeners.DownloadFinished(nil, 5, request.name, "resource")

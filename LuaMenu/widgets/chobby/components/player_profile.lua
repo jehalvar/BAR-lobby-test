@@ -4,6 +4,10 @@ local json = VFS.Include("libs/json.lua", nil, VFS.RAW_FIRST)
 
 local LOCAL_SCAN_LIMIT = 48
 local MAX_FILE_BYTES = 512 * 1024
+local ROW_HEIGHT = 62
+local ROW_GAP = 7
+local displayFont = "fonts/ChakraPetch-SemiBold.ttf"
+local dataFont = "fonts/JetBrainsMono-Regular.ttf"
 local requestSerial = 0
 
 local function decodeFile(path)
@@ -24,44 +28,66 @@ return function(theme)
     local Chili = WG.Chili
     local configuration = WG.Chobby.Configuration
     local colors = theme.Colors
-    local function font(size, tint)
-        return configuration:GetFont(size, "field_guide_profile_" .. (tint or "ink"), {
-            color = colors[tint or "ink"],
-            font = size >= 18 and "fonts/Poppins-Medium.otf" or "fonts/Poppins-Regular.otf",
+    local function font(size, tint, face)
+        tint = tint or "ink"
+        return configuration:GetFont(size, "player_profile_" .. tint .. (face or ""), {
+            color = colors[tint], font = face,
         }, true)
     end
-    local function label(parent, caption, x, y, right, height, size, tint)
+    local function label(parent, caption, x, y, right, height, size, tint, face, align)
         return Chili.TextBox:New{parent = parent, text = caption, x = x, y = y, right = right, height = height,
-            autoHeight = false, objectOverrideFont = font(size, tint), HitTest = function() return false end}
+            autoHeight = false, multiline = align ~= "center", align = align,
+            objectOverrideFont = font(size, tint, face), HitTest = function() return false end}
     end
-    local function panel(parent, style, x, y, right, height)
-        return Chili.Panel:New{parent = parent, x = x, y = y, right = right, height = height, noFont = true,
+    local function panel(parent, style, x, y, right, height, width)
+        return Chili.Panel:New{parent = parent, x = x, y = y, right = right, height = height, width = width, noFont = true,
             padding = {0, 0, 0, 0}, drawcontrolv2 = true, DrawControl = theme.Surface(style)}
     end
     local function action(parent, caption, x, right, y, width, callback, style)
         return Chili.Button:New{parent = parent, x = x, right = right, y = y, width = width, height = 37,
-            caption = caption, objectOverrideFont = font(12), drawcontrolv2 = true,
+            caption = caption, objectOverrideFont = font(14, nil, displayFont), drawcontrolv2 = true,
             DrawControl = theme.Button(style), OnClick = {callback}}
+    end
+    local function layoutLabel(object, text)
+        if object.font and object.width and object.width > 12 then
+            text = theme.FitText(text, object.font, object.width - 3)
+        end
+        object:SetText(text)
     end
 
     local view = Chili.Control:New{name = "communityPlayerProfile", x = 0, y = 0, right = 0, bottom = 0, noFont = true}
     local scroll = Chili.ScrollPanel:New{parent = view, x = 0, y = 0, right = 0, bottom = 0,
         padding = {0, 0, 0, 0}, horizontalScrollbar = false}
-    local content = Chili.Control:New{parent = scroll, x = 14, y = 12, right = 14, height = 420, noFont = true,
-        padding = {0, 0, 0, 0}}
-    label(content, "Profile", 0, 5, 0, 49, 34)
-    local profileCard = panel(content, "panel", 0, 61, 0, 110)
-    local username = label(profileCard, "", 14, 8, 14, 29, 21)
-    local endpoint = label(profileCard, "", 14, 39, 14, 23, 12, "muted")
-    local stats = label(profileCard, "", 14, 70, 14, 28, 14)
+    local content = Chili.Control:New{name = "communityProfileContent", parent = scroll, x = 24, y = 17, right = 24,
+        height = 420, noFont = true, padding = {0, 0, 0, 0}}
+    label(content, "Profile", 0, 0, 0, 47, 36, nil, displayFont)
+    local profileCard = panel(content, "featured", 0, 58, 0, 141)
+    local avatar = panel(profileCard, "chip", 18, 30, nil, 58, 58)
+    local initial = label(avatar, "", 0, 10, 0, 35, 29, "accent", displayFont, "center")
+    local identity = Chili.Control:New{parent = profileCard, x = 91, y = 17, width = 430, height = 111,
+        noFont = true, padding = {0, 0, 0, 0}}
+    label(identity, "SERVER ACCOUNT", 0, 1, 0, 18, 11, "accent", dataFont)
+    local username = label(identity, "", 0, 23, 0, 37, 27, nil, displayFont)
+    local endpoint = label(identity, "", 0, 60, 0, 38, 13, "muted")
 
-    label(content, "Match history", 0, 190, 0, 31, 22)
-    local controls = Chili.Control:New{parent = content, x = 0, y = 232, right = 0, height = 37, noFont = true}
-    local lookup = Chili.EditBox:New{parent = content, x = 0, y = 278, right = 120, height = 34,
+    local function metric(title)
+        local tile = panel(profileCard, "card", 0, 18, nil, 103, 140)
+        label(tile, title, 13, 12, 10, 20, 11, "muted", dataFont)
+        return tile, label(tile, "", 13, 43, 10, 40, 27, "ink", dataFont)
+    end
+    local levelTile, rankValue = metric("RANK LEVEL")
+    local skillTile, skillValue = metric("OPENSKILL")
+
+    local heading = label(content, "Match history", 0, 0, 0, 35, 25, nil, displayFont)
+    local controls = Chili.Control:New{parent = content, x = 0, y = 0, right = 0, height = 37, noFont = true}
+    local lookup = Chili.EditBox:New{parent = content, x = 0, y = 0, right = 136, height = 37,
         text = "", hint = "Player name in a saved replay", objectOverrideFont = font(13),
         objectOverrideHintFont = font(13, "muted"), padding = {8, 4, 8, 4}}
-    local instruction = label(content, "", 0, 325, 0, 54, 13, "muted")
-    local history = Chili.Control:New{parent = content, x = 0, y = 389, right = 0, height = 40, noFont = true}
+    local sourceCard = panel(content, "panel", 0, 0, 0, 72)
+    local sourceTag = label(sourceCard, "", 13, 10, 13, 19, 11, "accent", dataFont)
+    local instruction = label(sourceCard, "", 13, 32, 13, 37, 13, "muted")
+    local recordCount = label(content, "", 0, 0, 0, 21, 11, "muted", dataFont)
+    local history = Chili.Control:New{parent = content, x = 0, y = 0, right = 0, height = 1, noFont = true}
 
     local isOpen, activeAccount, scan, pending
     local tickGeneration = 0
@@ -69,57 +95,96 @@ return function(theme)
     local localRows, officialRows = {}, {}
     local localNote, barNote = "", "Load your public matches by exact BAR username."
     local localButton, barButton, searchButton
+    local historyY, contentWidth = 222, 960
+
+    local function updateHistoryLayout(numRows, showSearch)
+        local sourceY = historyY + (showSearch and 134 or 86)
+        local rowsY = sourceY + 110
+        sourceCard:SetPos(nil, sourceY)
+        recordCount:SetPos(nil, sourceY + 84)
+        recordCount:SetVisibility(numRows > 0)
+        history:SetPos(nil, rowsY, nil, math.max(1, numRows * (ROW_HEIGHT + ROW_GAP)))
+        content:SetPos(nil, nil, nil, numRows == 0 and sourceY + 92 or rowsY + numRows * (ROW_HEIGHT + ROW_GAP) + 10)
+    end
+
+    local function layout(width)
+        local inset, gap = 18, 9
+        local compact = width < 670
+        local metricWidth = compact and math.floor((width - 2 * inset - gap) / 2) or math.min(165, math.floor(width * 0.19))
+        local metricHeight = compact and 74 or 103
+        local metricsX = compact and inset or (width - 2 * metricWidth - inset - gap)
+        local metricsY = compact and 113 or 19
+        local valueY = compact and 35 or 43
+        profileCard:SetPos(nil, nil, nil, compact and 204 or 141)
+        identity:SetPos(nil, nil, (compact and width or metricsX) - 109)
+        levelTile:SetPos(metricsX, metricsY, metricWidth, metricHeight)
+        skillTile:SetPos(metricsX + metricWidth + gap, metricsY, metricWidth, metricHeight)
+        rankValue:SetPos(nil, valueY)
+        skillValue:SetPos(nil, valueY)
+        historyY = compact and 280 or 220
+        heading:SetPos(nil, historyY)
+        controls:SetPos(nil, historyY + 39)
+        lookup:SetPos(nil, historyY + 86)
+        searchButton:SetPos(nil, historyY + 86)
+    end
 
     local function draw()
         if not isOpen then return end
         local signedIn = activeAccount ~= nil
-        username:SetText(signedIn and activeAccount.name or "Signed out")
-        endpoint:SetText(signedIn and ("Active account  /  " .. activeAccount.host .. ":" .. activeAccount.port)
-            or "Sign in to a server to see your account details.")
+        local officialURL = Profile.OfficialHistoryURL(activeAccount)
+        local usernameText = signedIn and activeAccount.name or "Signed out"
+        initial:SetText(signedIn and (activeAccount.name:match("[%a%d]") or "?"):upper() or "—")
+        layoutLabel(username, usernameText)
+        identity.tooltip = signedIn and usernameText or nil
+        endpoint:SetText(signedIn and ((officialURL and "Official BAR  /  " or "Community server  /  ") ..
+            activeAccount.host .. ":" .. activeAccount.port) or "Sign in to see your account details and rank.")
         local level = activeAccount and activeAccount.level
         local skill = activeAccount and activeAccount.skill
-        stats:SetText(signedIn and (
-            "Rank level  " .. (level or "Unavailable") .. "     OpenSkill  " ..
-            (skill and ("%.1f"):format(skill) or "Unavailable")
-        ) or "You can look up a player name in local replays while signed out.")
-        lookup:SetVisibility(not signedIn and source == "local")
-        searchButton:SetVisibility(not signedIn and source == "local")
+        rankValue:SetText(level and tostring(level) or "—")
+        skillValue:SetText(skill and ("%.1f"):format(skill) or "—")
+        local showSearch = not signedIn and source == "local"
+        lookup:SetVisibility(showSearch)
+        searchButton:SetVisibility(showSearch)
 
         localButton.communitySelected = source == "local"
         localButton:Invalidate()
-        local canLoadBar = Profile.OfficialHistoryURL(activeAccount) and WG.DownloadHandler and WG.WrapperLoopback
+        local canLoadBar = officialURL and WG.DownloadHandler and WG.WrapperLoopback
         barButton.communitySelected = source == "bar"
         barButton:Invalidate()
-        barButton:SetEnabled(canLoadBar ~= nil and pending == nil)
-        local top = signedIn and 286 or 325
+        barButton:SetEnabled(not not canLoadBar and pending == nil)
         local rows = source == "local" and localRows or officialRows
         local note = source == "local" and localNote or barNote
-        local summary = note
+        sourceTag:SetText(source == "local" and "SAVED ON THIS DEVICE" or "BAR LIVE SERVICES")
+        instruction:SetText(note)
+        updateHistoryLayout(#rows, showSearch)
         if #rows > 0 then
             local wins, losses = 0, 0
             for _, row in ipairs(rows) do
                 if row.result == "Win" then wins = wins + 1 end
                 if row.result == "Loss" then losses = losses + 1 end
             end
-            summary = summary .. ("\n%d shown   /   %d wins   /   %d losses"):format(#rows, wins, losses)
+            local unknown = #rows - wins - losses
+            local summary = ("SHOWN %d  /  WINS %d  /  LOSSES %d"):format(#rows, wins, losses)
+            if unknown > 0 then summary = summary .. ("  /  UNKNOWN %d"):format(unknown) end
+            recordCount:SetText(summary)
         end
-        instruction:SetText(summary)
-        instruction:SetPos(nil, top, nil, nil)
         history:ClearChildren()
-        history:SetPos(nil, top + 64, nil, math.max(1, #rows * 66))
         for i, row in ipairs(rows) do
-            local card = panel(history, "card", 0, (i - 1) * 66, 0, 59)
+            local card = panel(history, "card", 0, (i - 1) * (ROW_HEIGHT + ROW_GAP), 0, ROW_HEIGHT)
             local onlineDetails = row.url and WG.BrowserHandler and WG.BrowserHandler.OpenUrl
             local localReplay = row.replayPath and row.engine and row.game ~= "" and WG.SteamCoopHandler
             local canView = onlineDetails or localReplay
-            local right = canView and 174 or 82
-            label(card, row.map, 12, 8, right, 25, 16)
-            label(card, row.date .. "   /   " .. row.duration .. "   /   " .. row.players .. " players",
-                12, 34, right, 20, 11, "muted")
-            Chili.TextBox:New{parent = card, text = row.result, right = canView and 96 or 10, y = 16, width = 64,
-                height = 24, autoHeight = false, objectOverrideFont = font(13, row.result == "Win" and "accent" or "muted")}
+            local resultPanel = panel(card, "chip", nil, 16, canView and 103 or 12, 29, 74)
+            local resultTint = row.result == "Win" and "accent" or row.result == "Loss" and "danger" or "muted"
+            label(resultPanel, row.result, 0, 6, 0, 22, 12, resultTint, dataFont, "center")
+            local right = canView and 190 or 100
+            local mapName = label(card, row.map, 13, 6, right, 27, 18, nil, displayFont)
+            layoutLabel(mapName, row.map)
+            card.tooltip = row.map
+            label(card, row.date .. "  /  " .. row.duration .. "  /  " .. row.players .. " players",
+                13, 34, right, 26, 11, "muted", dataFont)
             if canView then
-                action(card, onlineDetails and "Details" or "Watch", nil, 10, 10, 74, function()
+                action(card, onlineDetails and "Details" or "Watch", nil, 12, 12, 80, function()
                     if onlineDetails then
                         WG.BrowserHandler.OpenUrl(row.url)
                     elseif VFS.FileExists(row.replayPath, VFS.RAW_ONLY) then
@@ -131,7 +196,6 @@ return function(theme)
                 end, "secondary")
             end
         end
-        content:SetPos(nil, nil, nil, top + 77 + #rows * 66)
     end
 
     local function sameIdentity()
@@ -178,7 +242,7 @@ return function(theme)
         end
         scan = nil
         if #localRows > 0 then
-            localNote = "Saved replays matching this player name. Server identity is unknown. Dates in UTC."
+            localNote = "Saved replays matching this player name. Server identity is unknown."
         elseif #state.paths == 0 then
             localNote = "There are no saved replays in this installation yet."
         elseif not WG.WrapperLoopback then
@@ -284,15 +348,29 @@ return function(theme)
     end, "card")
     barButton = action(controls, "Load BAR history", 120, nil, 0, 146, loadOfficial, "card")
     barButton.tooltip = "For the active Official BAR account. Sends that username to BAR Live Services to look up public replays."
-    searchButton = action(content, "Search local", nil, 0, 277, 110, function()
+    local function searchLocal()
         loadLocal(lookup.text)
-    end, "primary")
+    end
+    searchButton = action(content, "Search local", nil, 0, 0, 126, searchLocal, "primary")
+    lookup.OnKeyPress = {function(_, key)
+        if key == Spring.GetKeyCode("enter") or key == Spring.GetKeyCode("numpad_enter") then
+            searchLocal()
+        end
+    end}
+    content.OnResize = {function(_, width)
+        if width < 280 or width == contentWidth then return end
+        contentWidth = width
+        layout(contentWidth)
+        draw()
+    end}
 
     view.OnParentPost = {function()
         if isOpen then return end
         isOpen = true
         tickGeneration = tickGeneration + 1
         local generation = tickGeneration
+        if content.width and content.width >= 280 then contentWidth = content.width end
+        layout(contentWidth)
         activeAccount = getAccount()
         if WG.ReplayHandler then WG.ReplayHandler.AddInfoListener(onReplay) end
         loadLocal(activeAccount and activeAccount.name or lookup.text)

@@ -2,7 +2,7 @@
 
 Experimental Chobby client with a combined browser for independent BAR lobby servers. This is a community development fork, not an official BAR release.
 
-The client opens on **Discover**, a Field Guide gallery with a featured match, map cards and server filters. **Play** holds the current-server browser, skirmishes, scenarios and replays. **Social** opens chat, friends and parties. The pale surfaces, ink typography and rust accents carry through the native Lua/Chili client. Use **Preview** on Discover to try the gallery with sample rooms while signed out.
+The client opens on **Discover**, with a featured match, map cards and server filters. **Play** holds the current-server browser, skirmishes, scenarios and replays. **Social** opens chat, friends and parties. The dark grid, cyan accents and technical typography take inspiration from [BAR Fight](https://bar-fight.com/). Use **Preview** on Discover to try the gallery with sample rooms while signed out, and **Lobby animations** in Settings to control tab and featured map transitions.
 
 **Profile** shows available rank and OpenSkill for your current lobby account. Local history comes from recent saved replays and can also be searched by player name while signed out. A local replay can match a name without identifying its server. **Load BAR history** requests the signed-in official account's public matches when clicked. Community server usernames are not sent to that service.
 

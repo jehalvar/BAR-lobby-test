@@ -2,6 +2,9 @@ Configuration = LCS.class{}
 
 LIB_LOBBY_DIRNAME = "libs/liblobby/lobby/"
 
+local function inlineColor(color)
+	return string.char(255, math.floor(color[1]*255 + 0.5), math.floor(color[2]*255 + 0.5), math.floor(color[3]*255 + 0.5))
+end
 
 -- all configuration attribute changes should use the :Set*Attribute*() and :Get*Attribute*() methods in order to assure proper functionality
 function Configuration:init()
@@ -24,21 +27,22 @@ function Configuration:init()
 	self.serverPort =  WG.Server.port
 
 	self.chatFontSize = 18
-	self.fontName = "fonts/Poppins-Regular.otf"
+	self.fontName = "fonts/IBMPlexSans-Regular.ttf"
+	local displayFont = "fonts/ChakraPetch-SemiBold.ttf"
 	self.fontRaw = {
-		[0] = {font = "fonts/Poppins-Medium.otf", size = 17},
+		[0] = {font = displayFont, size = 17},
 		[1] = {size = 15},
 		[2] = {size = 17},
 		[3] = {size = 20},
-		[4] = {size = 24},
-		[5] = {size = 24},
-		[6] = {size = 28},
-		[7] = {size = 28},
+		[4] = {font = displayFont, size = 24},
+		[5] = {font = displayFont, size = 24},
+		[6] = {font = displayFont, size = 28},
+		[7] = {font = displayFont, size = 28},
 	}
 	self.fontRaw[8] = {font = "fonts/n019003l.pfb", size = self.fontRaw[1].size}
 	self.fontRaw[9] = {font = "fonts/n019003l.pfb", size = self.fontRaw[2].size}
 	self.fontRaw[10] = {font = "fonts/n019003l.pfb", size = 14}
-	self.fontRaw[11] = {font = "fonts/n019003l.pfb", size = 17, color = palette.muted}
+	self.fontRaw[11] = {size = 17, color = palette.muted}
 
 	self.fontSpecial = {}
 	-- Lazy font creation: Font:New involves font file I/O + glyph atlas.
@@ -129,29 +133,29 @@ function Configuration:init()
 
 	self.ignoreLevel = false
 
-	self.errorColor = "\255\151\35\36"
-	self.warningColor = "\255\145\73\14"
-	self.normalColor = "\255\33\31\29"
-	self.successColor = "\255\49\93\52"
-	self.partialColor = "\255\91\98\41"
-	self.selectedColor = "\255\43\82\107"
-	self.highlightedColor = "\255\49\93\52"
-	self.meColor = "\255\0\190\190"
+	self.errorColor = inlineColor(palette.danger)
+	self.warningColor = inlineColor(palette.warning)
+	self.normalColor = inlineColor(palette.ink)
+	self.successColor = inlineColor(palette.mint)
+	self.partialColor = inlineColor(palette.warning)
+	self.selectedColor = inlineColor(palette.accent)
+	self.highlightedColor = "\255\143\227\251"
+	self.meColor = self.selectedColor
 
-	self.moderatorColor = {0.17, 0.35, 0.21, 1}
-	self.founderColor = {0.24, 0.38, 0.25, 1}
+	self.moderatorColor = palette.mint
+	self.founderColor = palette.warning
 
 	self.disregardUserNameColor = {}
-	self.disregardUserNameColor[self.IGNORE] = {0.36, 0.34, 0.31, 1}
-	self.disregardUserNameColor[self.AVOID] = {0.43, 0.31, 0.14, 1}
-	self.disregardUserNameColor[self.BLOCK] = {0.54, 0.25, 0.24, 1}
+	self.disregardUserNameColor[self.IGNORE] = palette.muted
+	self.disregardUserNameColor[self.AVOID] = palette.warning
+	self.disregardUserNameColor[self.BLOCK] = palette.danger
 
 	self.userNameColor = palette.ink
-	self.myUserNameColor = {0.43, 0.23, 0.52, 1}
-	self.friendsColor = {0.55, 0.26, 0.08, 1}
+	self.myUserNameColor = {0.718, 0.608, 1, 1}
+	self.friendsColor = palette.accent
 
-	self.buttonFocusColor = {0.34,0.52,1,0.3}
-	self.buttonSelectedColor = {0.1, 0.58, 0.90, 0.9}--{1.0, 1.0, 1.0, 1.0}
+	self.buttonFocusColor = {palette.accent[1], palette.accent[2], palette.accent[3], 0.3}
+	self.buttonSelectedColor = {0.043, 0.153, 0.200, 1}
 
 	self.skillUncertaintyColors = {
 		[0] = {1.00, 0.75, 0.16, 1.0},

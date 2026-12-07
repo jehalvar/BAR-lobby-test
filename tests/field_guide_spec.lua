@@ -53,13 +53,28 @@ function node:FocusControl() end
 function node:Invalidate() end
 
 local pending, attempts, gateCalls, block, privateChat = {}, 0, 0, nil, nil
+local now, rectangles, alpha = 0, {}, 1
 LUA_DIRNAME = 'LuaMenu/'
 Control, Label, Button = node, node, node
 screen0 = node:New{}
-Spring = {GetViewSizes = function() return 1440, 900 end, GetKeyCode = function(key) return key end}
+Spring = {
+    GetViewSizes = function() return 1440, 900 end,
+    GetKeyCode = function(key) return key end,
+    GetTimer = function() return now end,
+    DiffTimers = function(later, earlier) return later - earlier end,
+}
+gl = {
+    Texture = function() end,
+    Color = function(r, _, _, a) alpha = type(r) == 'table' and r[4] or a end,
+    Rect = function(left, top, right, bottom) rectangles[#rectangles+1] = {left, top, right, bottom, alpha} end,
+}
 function i18n(key) return key end
 local function draw() end
-local theme = {Colors = {ink = {}, muted = {}, canvas = {}}, Button = function() return draw end, Surface = function() return draw end}
+local tint = {1, 1, 1, 1}
+local theme = {
+    Colors = {ink = tint, muted = tint, canvas = tint, accent = tint, accentHi = tint, warning = tint},
+    Button = function() return draw end, Surface = function() return draw end,
+}
 VFS = {
     GetLoadedArchives = function() return {} end,
     Include = function(path)
@@ -75,9 +90,10 @@ Configuration = {
             entryCheck = function(open, ...) gateCalls = gateCalls + 1; return open(...) end}},
         helpSubmenuConfig = {{name = 'links', control = node:New{name = 'links'}}},
     },
-    GetFont = function() return {size = 12} end,
+    GetFont = function() return {size = 12, DrawInBox = draw} end,
     GetTruncatedEngineVersion = function() return 'test' end,
     AddListener = function() end,
+    animate_lobby = true,
 }
 WG = {
     Chili = {Control = node, Button = node}, Chobby = {Configuration = Configuration},
@@ -119,12 +135,49 @@ check(browser and attempts == 2, 'Delayed browser initializes inside Discover')
 local header = root.GetLobbyInterfaceHolder():GetChildByName('fieldGuideHeader')
 local nav = header:GetChildByName('fieldGuideNavigation')
 local function open(index) emit(nav.children[index], 'OnClick') end
+local function markerLeft()
+    rectangles = {}
+    nav:DrawControl()
+    return rectangles[#rectangles][1]
+end
+local discoverMarker = markerLeft()
 open(4)
 check(content:GetChildByName('profile'), 'Profile is a primary navigation route')
+check(markerLeft() == discoverMarker, 'The navigation indicator starts from the previous section')
+now = 0.08
+local movingMarker = markerLeft()
+now = 0.20
+local profileMarker = markerLeft()
+check(movingMarker > discoverMarker and movingMarker < profileMarker, 'The active navigation indicator eases to Profile')
 root.OpenMultiplayerTabByName('multiplayer')
 check(content:GetChildByName('profile'), 'Finishing login preserves Profile')
 open(1)
 check(content:GetChildByName(discover.name) and discover:GetChildByName('browser') == browser and attempts == 2, 'Discover keeps its existing browser session')
+now = 0.24
+local markerBeforeSwitch = markerLeft()
+open(4)
+check(markerLeft() == markerBeforeSwitch, 'Changing destination mid-transition preserves visual continuity')
+Configuration.animate_lobby = false
+check(markerLeft() == profileMarker, 'Disabling lobby motion ends an active transition')
+open(1)
+check(markerLeft() == discoverMarker, 'Navigation moves immediately when lobby motion is disabled')
+
+local function hoverOpacity(button)
+    rectangles = {}
+    button:DrawControl()
+    return rectangles[1] and rectangles[1][5] or 0
+end
+Configuration.animate_lobby = true
+local social = nav.children[3]
+emit(social, 'OnMouseOver')
+check(hoverOpacity(social) == 0, 'Hover glow starts from the current opacity')
+now = 0.30
+local entering = hoverOpacity(social)
+emit(social, 'OnMouseOut')
+now = 0.35
+check(hoverOpacity(social) < entering and entering > 0, 'Leaving a tab reverses its hover glow')
+now = 0.50
+check(hoverOpacity(social) == 0, 'Hover glow disappears after the transition')
 
 root.OpenSingleplayerTabByName('skirmish')
 check(content:GetChildByName('skirmish') and gateCalls == 1, 'Skirmish uses its existing entry gate')
